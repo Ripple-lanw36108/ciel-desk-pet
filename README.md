@@ -1,0 +1,54 @@
+# 啵酱桌宠 · Ciel Desk Pet
+
+> 送给朋友的桌面小精灵：**微雪 Waveshare ESP32-S3-Touch-AMOLED-2.16** 上的「夏尔·凡多姆海威」同人 Q 版桌宠。
+> 会说话、会换表情、会毒舌，屏幕上是他的脸。
+
+| 你要做什么 | 看哪里 |
+| --- | --- |
+| 让 AI 帮你装好 | **[INSTALL_FOR_AI.md](INSTALL_FOR_AI.md)** ← 给 AI 读的执行手册 |
+| 自己动手装 | 同上，第 2～5 步 |
+| 换角色 / 换画风 | [CUSTOMIZE_CHARACTER.md](CUSTOMIZE_CHARACTER.md) |
+| 让他说话像夏尔 | [PERSONA_CIEL.md](PERSONA_CIEL.md) |
+| 自己编译 | 见下方「构建」 |
+
+**只认这一块板**：Waveshare ESP32-S3-Touch-AMOLED-2.16
+2.16" 480×480 AMOLED · ESP32-S3R8 · 16MB Flash · ES8311+ES7210 音频 · AXP2101 电源 · CST9217 触摸 · 板载电池接口。
+
+![屏幕效果](overlay/main/assets/character/mock_screen.png)
+
+![表情一览](overlay/main/assets/character/preview.png)
+
+## 这是什么
+
+固件本体是 [78/xiaozhi-esp32](https://github.com/78/xiaozhi-esp32)（MIT，ESP32-S3 语音助手固件，支持这块板）。
+本仓库不复制上游代码，只放**叠加层**（`overlay/`）：35 张角色表情 + 两处小改动，CI 会把它们叠到上游指定 commit 上再编译。
+
+```
+overlay/
+├── main/assets/character/        # 35 张 360×360 透明 PNG（文件名 = 情绪名）+ 预览图
+├── main/CMakeLists.txt           # +4 行：默认表情集合指向上面的目录
+├── scripts/build_default_assets.py  # +5 行：让打包脚本接受目录路径
+└── tools/                        # 生成表情 / 校验 / 烧录脚本
+apply_overlay.py                  # 把 overlay 覆盖到上游源码树
+```
+
+上游版本固定为 `64fce182127080bcb7854c13206dc37a60ccd217`（2026-12-03）。
+
+## 构建
+
+推送到 `main` 会自动触发 [Actions](.github/workflows/build.yml)：
+拉上游 → 叠加角色资源 → 用 `espressif/idf:release-v6.1` 编译 → 发布 Release（`merged-binary.bin`）。
+
+本地编译需要 ESP-IDF v6.1：
+
+```bash
+git clone https://github.com/78/xiaozhi-esp32.git upstream
+python apply_overlay.py upstream
+cd upstream && source $IDF_PATH/export.sh
+python scripts/build.py waveshare/esp32-s3-touch-amoled-2.16 --name esp32-s3-touch-amoled-2.16
+```
+
+## 版权
+
+- 固件与框架：MIT，版权归 [78/xiaozhi-esp32](https://github.com/78/xiaozhi-esp32) 及其贡献者，见 [NOTICE.md](NOTICE.md)。
+- 夏尔·凡多姆海威 / 黑执事：版权归枢梁与 Square Enix。本仓库的 Q 版形象为原创同人绘制，**仅限私人礼物与学习交流，禁止商用**。
