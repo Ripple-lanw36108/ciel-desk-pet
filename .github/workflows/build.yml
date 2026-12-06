@@ -1,0 +1,101 @@
+name: Build Ciel Firmware
+
+# 拉上游 xiaozhi-esp32（固定 commit）→ 叠加 overlay/ → 编译 AMOLED 2.16 固件 → 发布 Release。
+# 产物：merged-binary.bin（0x0 整片烧录）
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "overlay/**"
+      - "apply_overlay.py"
+      - ".github/workflows/build.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ciel-build
+  cancel-in-progress: true
+
+env:
+  UPSTREAM_REPO: 78/xiaozhi-esp32
+  UPSTREAM_SHA: 64fce182127080bcb7854c13206dc37a60ccd217
+  BOARD: waveshare/esp32-s3-touch-amoled-2.16
+  VARIANT: esp32-s3-touch-amoled-2.16
+
+jobs:
+  build:
+    name: Build AMOLED 2.16
+    runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:release-v6.1
+    steps:
+      - name: Checkout overlay
+        uses: actions/checkout@v4
+
+      - name: Fetch upstream firmware
+        shell: bash
+        run: |
+          git init upstream
+          cd upstream
+          git remote add origin "https://github.com/${UPSTREAM_REPO}.git"
+          git fetch --depth 1 origin "${UPSTREAM_SHA}"
+          git checkout FETCH_HEAD
+          git log -1 --oneline
+
+      - name: Apply character overlay
+        shell: bash
+        run: python apply_overlay.py upstream
+
+      - name: Build firmware
+        working-directory: upstream
+        shell: bash
+        run: |
+          source "$IDF_PATH/export.sh"
+          idf.py --version
+          python scripts/build.py "$BOARD" --name "$VARIANT"
+          ls -lh build/merged-binary.bin
+
+      - name: Verify character pack made it into the image
+        working-directory: upstream
+        shell: bash
+        run: |
+          set -e
+          test -f build/generated_assets.bin
+          python - <<'PY'
+          import pathlib
+          raw = pathlib.Path("build/generated_assets.bin").read_bytes()
+          wanted = ("happy", "neutral", "sad", "angry", "sleepy", "shy", "laughing")
+          found = [n for n in wanted if n.encode() in raw]
+          print("emoji names in assets.bin:", found)
+          assert len(found) >= 5, "character emoji missing from assets.bin"
+          PY
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ciel-firmware-${{ github.run_number }}
+          path: upstream/build/merged-binary.bin
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ciel-v${{ github.run_number }}
+          name: 啵酱桌宠固件 v${{ github.run_number }}
+          body: |
+            固件：Waveshare ESP32-S3-Touch-AMOLED-2.16（2.16" AMOLED，带电池）
+
+            烧录（任选其一）：
+            - 命令行：`python tools/flash_ciel.py`（自动找串口、自动下载本 Release）
+            - 手动：`esptool.py --chip esp32s3 -p COMx -b 460800 write_flash 0x0 merged-binary.bin`
+
+            烧完按屏幕提示配网，然后在 xiaozhi.me 输入屏幕验证码绑定设备。
+            人格提示词见仓库 `PERSONA_CIEL.md`。
+          files: upstream/build/merged-binary.bin
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
