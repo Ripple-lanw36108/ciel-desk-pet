@@ -23,9 +23,9 @@ W = FINAL * SS
 
 # ---------------------------------------------------------------- palette ----
 LINE = (48, 50, 64, 255)
-HAIR = (150, 156, 178, 255)
-HAIR_DK = (128, 134, 158, 255)
-HAIR_HI = (206, 210, 224, 255)
+HAIR = (144, 148, 158, 255)
+HAIR_DK = (124, 128, 138, 255)
+HAIR_HI = (190, 194, 202, 255)
 SKIN = (254, 249, 248, 255)
 SKIN_SH = (242, 228, 228, 255)
 BLUSH_COL = (247, 166, 174, 255)
@@ -51,9 +51,9 @@ HAT_BAND = (248, 248, 252, 255)
 # ------------------------------------------------------------------ geometry -
 HEAD_CX, HEAD_CY = 256, 198
 HEAD_RX, HEAD_RY = 120, 122          # head spans y 76..320
-EYE_CX, EYE_CY = 304, 234
+EYE_CX, EYE_CY = 300, 236
 PATCH_CX, PATCH_CY = 196, 230
-MOUTH_CX, MOUTH_CY = 262, 292
+MOUTH_CX, MOUTH_CY = 268, 300
 
 
 def s(v: float) -> float:
@@ -171,11 +171,7 @@ def draw_head(c: Canvas):
 
 
 def draw_eyepatch(c: Canvas):
-    c.ellipse(PATCH_CX, PATCH_CY, 46, 50, PATCH, LINE, 4)
-    c.ellipse(PATCH_CX - 5, PATCH_CY - 6, 35, 38, (32, 32, 40, 255))
-    # straps disappear under the fringe
-    c.line([(PATCH_CX - 44, PATCH_CY - 18), (PATCH_CX - 70, PATCH_CY - 42)], PATCH, 8)
-    c.line([(PATCH_CX + 44, PATCH_CY - 22), (PATCH_CX + 72, PATCH_CY - 46)], PATCH, 8)
+    c.ellipse(206, 262, 38, 46, PATCH, LINE, 4)
 
 
 def draw_eye(c: Canvas, state="open"):
@@ -300,17 +296,13 @@ def draw_body(c: Canvas):
 
 
 def draw_hat(c: Canvas):
-    """Big top hat worn on top of the hair (drawn after the fringe)."""
-    # crown
-    c.poly([(146, 118), (168, 34), (340, 26), (362, 110)], HAT, LINE, 6)
-    c.poly([(160, 110), (178, 48), (330, 40), (344, 104)], (42, 42, 54, 255))
-    # white band
-    c.poly([(150, 108), (172, 82), (356, 74), (362, 96)], HAT_BAND)
-    # brim
-    c.ellipse(254, 124, 158, 24, HAT, LINE, 6)
-    c.ellipse(254, 118, 150, 18, (44, 44, 58, 255))
-    # highlight
-    c.line([(186, 52), (238, 46)], (96, 100, 128, 255), 4)
+    """Tall top hat with a white band, always worn."""
+    c.poly([(136, 130), (158, 22), (356, 14), (374, 122)], HAT, LINE, 7)
+    c.poly([(154, 122), (172, 38), (340, 30), (356, 114)], (48, 48, 58, 255))
+    c.poly([(142, 124), (162, 96), (366, 86), (372, 110)], HAT_BAND)
+    c.ellipse(255, 136, 172, 26, HAT, LINE, 7)
+    c.ellipse(255, 130, 164, 20, (46, 46, 56, 255))
+    c.line([(190, 40), (252, 34)], (100, 102, 118, 255), 4)
 
 
 # --------------------------------------------------------------------- fx ----
@@ -364,8 +356,6 @@ def render(name: str, spec: dict) -> Image.Image:
     draw_head(c)
     draw_hair_front(c)
     draw_eyepatch(c)
-    if spec.get("hat"):
-        draw_hat(c)
     draw_brow(c, spec.get("brow", "neutral"))
     draw_eye(c, spec.get("eye", "open"))
     draw_nose(c)
@@ -374,6 +364,7 @@ def render(name: str, spec: dict) -> Image.Image:
         draw_blush(c, spec["blush"])
     for extra in spec.get("extras", []):
         extra(c)
+    draw_hat(c)
     return c.save(os.path.join(OUT, f"{name}.png"))
 
 
