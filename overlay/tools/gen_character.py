@@ -1,12 +1,11 @@
-﻿"""Generate the chibi "Ciel / 閸熺敻鍙? desk-pet expression set.
+"""Generate the chibi "啵酱 / Ciel" desk-pet expression set (v3).
 
-Everything is drawn programmatically so the repo stays licence-clean and the
-character can be re-skinned by editing this one file.  Output: one transparent
-PNG per emotion plus a contact sheet for review.
-
-Style target: flat "kawaii chibi" bust - big head, one visible steel-blue eye,
-black eyepatch with strap, blue-black fringe, Victorian collar + cravat,
-small top hat tilted on the side.
+Big-head / small-body sticker style:
+  * head ~240 px wide on a 360 px canvas, body about 0.7 head tall
+  * slate grey-blue hair with a soft wavy fringe and one long side lock
+  * solid black eyepatch, one large lavender-blue eye with a heavy lash
+  * black tailcoat, cream waistcoat, black bow tie with a green gem,
+    black shorts, white socks, laced boots
 """
 
 from __future__ import annotations
@@ -15,42 +14,49 @@ import math
 import os
 import sys
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
-# Canvas is rendered at SS times the final size, then downsampled for clean edges.
-# Design coordinates use a 512x512 grid; output is FINAL px square.
 DESIGN = 512
 FINAL = 360
 SS = 4
 W = FINAL * SS
 
 # ---------------------------------------------------------------- palette ----
-HAIR_DK = (26, 31, 47, 255)
-HAIR_MD = (38, 46, 68, 255)
-HAIR_HI = (74, 88, 126, 255)
-SKIN = (250, 226, 212, 255)
-SKIN_SH = (232, 194, 176, 255)
-SKIN_LN = (196, 150, 133, 255)
-EYE_IRIS = (96, 132, 172, 255)
-EYE_IRIS_DK = (52, 74, 104, 255)
-EYE_PUPIL = (24, 30, 44, 255)
-EYE_WHITE = (252, 250, 250, 255)
-BROW = (30, 34, 48, 255)
-MOUTH = (150, 74, 78, 255)
-TONGUE = (214, 118, 122, 255)
-COAT = (24, 26, 36, 255)
-COAT_HI = (44, 48, 66, 255)
-SHIRT = (244, 246, 250, 255)
-CRAVAT = (34, 38, 56, 255)
-PATCH = (18, 18, 22, 255)
-GOLD = (214, 178, 106, 255)
-BLUSH = (240, 150, 150, 110)
-HAT = (20, 20, 27, 255)
-HAT_BAND = (176, 62, 74, 255)
+LINE = (48, 50, 64, 255)
+HAIR = (150, 156, 178, 255)
+HAIR_DK = (128, 134, 158, 255)
+HAIR_HI = (206, 210, 224, 255)
+SKIN = (254, 249, 248, 255)
+SKIN_SH = (242, 228, 228, 255)
+BLUSH_COL = (247, 166, 174, 255)
+EYE_WHITE = (255, 255, 255, 255)
+IRIS = (126, 130, 182, 255)
+IRIS_DK = (92, 96, 146, 255)
+IRIS_HI = (190, 194, 230, 255)
+PUPIL = (46, 48, 72, 255)
+PATCH = (20, 20, 26, 255)
+COAT = (28, 28, 36, 255)
+COAT_HI = (56, 57, 72, 255)
+VEST = (244, 233, 209, 255)
+VEST_SH = (223, 206, 176, 255)
+SHIRT = (255, 255, 255, 255)
+BOW = (18, 18, 24, 255)
+GEM = (58, 126, 110, 255)
+BOOT = (26, 26, 34, 255)
+MOUTH = (170, 98, 104, 255)
+TONGUE = (224, 132, 138, 255)
+HAT = (26, 26, 34, 255)
+HAT_BAND = (248, 248, 252, 255)
+
+# ------------------------------------------------------------------ geometry -
+HEAD_CX, HEAD_CY = 256, 198
+HEAD_RX, HEAD_RY = 120, 122          # head spans y 76..320
+EYE_CX, EYE_CY = 304, 234
+PATCH_CX, PATCH_CY = 196, 230
+MOUTH_CX, MOUTH_CY = 262, 292
 
 
 def s(v: float) -> float:
-    """Scale a design-space coordinate into the supersampled canvas."""
     return v * (FINAL / DESIGN) * SS
 
 
@@ -63,18 +69,13 @@ class Canvas:
         self.img = Image.new("RGBA", (W, W), (0, 0, 0, 0))
         self.d = ImageDraw.Draw(self.img)
 
-    # ---- primitives -----------------------------------------------------
     def ellipse(self, cx, cy, rx, ry, fill, outline=None, width=0):
-        self.d.ellipse(
-            [s(cx - rx), s(cy - ry), s(cx + rx), s(cy + ry)],
-            fill=fill,
-            outline=outline,
-            width=int(s(width)) if width else 0,
-        )
+        self.d.ellipse([s(cx - rx), s(cy - ry), s(cx + rx), s(cy + ry)],
+                       fill=fill, outline=outline, width=int(s(width)) if width else 0)
 
     def poly(self, pts, fill, outline=None, width=0):
         self.d.polygon(P(pts), fill=fill)
-        if outline:
+        if outline and width:
             self.d.line(P(pts + [pts[0]]), fill=outline, width=int(s(width)), joint="curve")
 
     def line(self, pts, fill, width):
@@ -82,17 +83,20 @@ class Canvas:
 
     def arc(self, box, start, end, fill, width):
         x0, y0, x1, y1 = box
-        self.d.arc(
-            [s(x0), s(y0), s(x1), s(y1)],
-            start=start,
-            end=end,
-            fill=fill,
-            width=int(s(width)),
-        )
+        self.d.arc([s(x0), s(y0), s(x1), s(y1)], start=start, end=end,
+                   fill=fill, width=int(s(width)))
 
-    def pieslice(self, box, start, end, fill):
+    def pieslice(self, box, start, end, fill, outline=None, width=0):
         x0, y0, x1, y1 = box
-        self.d.pieslice([s(x0), s(y0), s(x1), s(y1)], start, end, fill=fill)
+        self.d.pieslice([s(x0), s(y0), s(x1), s(y1)], start, end, fill=fill,
+                        outline=outline, width=int(s(width)) if width else 0)
+
+    def blend_ellipse(self, cx, cy, rx, ry, fill):
+        layer = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+        ImageDraw.Draw(layer).ellipse(
+            [s(cx - rx), s(cy - ry), s(cx + rx), s(cy + ry)], fill=fill)
+        self.img = Image.alpha_composite(self.img, layer)
+        self.d = ImageDraw.Draw(self.img)
 
     def save(self, path):
         out = self.img.resize((FINAL, FINAL), Image.LANCZOS)
@@ -101,306 +105,306 @@ class Canvas:
         return out
 
 
-# ---------------------------------------------------------------- pieces ----
+def head_top_y(x: float) -> float:
+    """y of the skull outline at x (upper half of the head ellipse)."""
+    dx = (x - HEAD_CX) / HEAD_RX
+    if abs(dx) >= 1:
+        return HEAD_CY
+    return HEAD_CY - HEAD_RY * math.sqrt(1 - dx * dx)
+
+
+# --------------------------------------------------------------------- hair --
 def draw_hair_back(c: Canvas):
-    """Silhouette behind the head: gives the fringe depth."""
-    c.ellipse(256, 224, 132, 140, HAIR_DK)
-    # side locks
-    c.poly([(126, 210), (150, 300), (168, 360), (176, 300), (166, 214)], HAIR_DK)
-    c.poly([(386, 210), (362, 300), (344, 360), (336, 300), (346, 214)], HAIR_DK)
+    c.ellipse(HEAD_CX, HEAD_CY - 4, HEAD_RX + 6, HEAD_RY + 4, HAIR, LINE, 6)
 
 
-def draw_face(c: Canvas):
-    c.ellipse(256, 264, 116, 128, SKIN)
-    # jaw / cheek shading
-    c.ellipse(256, 322, 88, 72, SKIN_SH)
-    c.ellipse(256, 312, 82, 66, SKIN)
-    # fringe shadow on the forehead
-    c.ellipse(256, 192, 98, 30, (238, 202, 186, 255))
+def draw_side_locks(c: Canvas):
+    """Two long locks hanging over the cheeks, on top of the face edge."""
+    c.poly([(148, 146), (134, 232), (140, 300), (160, 322), (176, 300), (172, 224),
+            (166, 152)], HAIR, LINE, 5)
+    c.poly([(364, 146), (378, 232), (372, 300), (352, 322), (336, 300), (340, 224),
+            (346, 152)], HAIR, LINE, 5)
 
 
 def draw_hair_front(c: Canvas):
-    """Fringe sits high enough to leave the eyes clear."""
-    # top cap of hair
-    c.pieslice([(126), (98), (386), (250)], 180, 360, HAIR_MD)
-    c.ellipse(256, 164, 130, 72, HAIR_MD)
+    """One authored silhouette: smooth crown, four pointed locks, cheek curtains.
 
-    # fringe strands: short and pointed, ending above the eyes
-    c.poly([(132, 168), (168, 236), (196, 214), (192, 160)], HAIR_MD)
-    c.poly([(180, 154), (206, 226), (238, 204), (236, 150)], HAIR_MD)
-    c.poly([(236, 148), (256, 214), (288, 196), (292, 146)], HAIR_MD)
-    c.poly([(292, 148), (312, 210), (344, 192), (344, 146)], HAIR_MD)
-    c.poly([(342, 154), (364, 222), (386, 182), (384, 152)], HAIR_MD)
+    Drawing it as a single filled path keeps the outline clean (no seams between
+    separate strand shapes) which is what makes the sticker look tidy.
+    """
+    path = [
+        # left cheek curtain, up the outer edge
+        (146, 306), (132, 262), (126, 208), (128, 168),
+        # crown
+        (140, 128), (164, 96), (198, 78), (240, 70), (282, 72), (318, 82),
+        (348, 100), (368, 128), (380, 164),
+        # right cheek curtain, down the outer edge
+        (382, 212), (378, 262), (366, 306),
+        # inner edge: right curtain up, then the four locks
+        (352, 288), (342, 238), (334, 202),
+        (318, 190), (306, 216),
+        (290, 198), (276, 166), (260, 204),
+        (242, 170), (228, 206),
+        (210, 176), (194, 220),
+        (176, 196), (162, 244), (156, 288),
+    ]
+    c.poly(path, HAIR, LINE, 6)
+    # soft shadow the fringe casts on the forehead
+    c.blend_ellipse(HEAD_CX, 214, 92, 16, (226, 210, 212, 90))
 
-    # highlight band along the crown
-    c.arc([(150), (106), (362), (226)], 200, 340, HAIR_HI, 9)
-    c.arc([(176), (122), (336), (222)], 205, 335, HAIR_HI, 5)
-
-    # long side locks framing the cheeks
-    c.poly([(136, 186), (144, 286), (166, 330), (176, 258), (172, 188)], HAIR_MD)
-    c.poly([(136, 186), (141, 258), (150, 288), (156, 234)], HAIR_HI)
-    c.poly([(368, 194), (364, 288), (344, 330), (338, 258), (342, 196)], HAIR_MD)
-
+    # strand separations inside the cap
+    for x1, y1, x2, y2 in [(196, 118, 204, 186), (246, 108, 254, 176),
+                           (296, 116, 292, 180), (336, 134, 326, 190)]:
+        c.line([(x1, y1), (x2, y2)], HAIR_DK, 3)
+    for x1, y1, x2, y2 in [(168, 124, 204, 112), (222, 106, 262, 102),
+                           (276, 106, 314, 114), (330, 126, 356, 140)]:
+        c.line([(x1, y1), (x2, y2)], HAIR_HI, 4)
 
 
+# --------------------------------------------------------------------- face --
+def draw_head(c: Canvas):
+    c.ellipse(HEAD_CX - HEAD_RX + 8, 226, 15, 22, SKIN, LINE, 4)
+    c.ellipse(HEAD_CX + HEAD_RX - 8, 226, 15, 22, SKIN, LINE, 4)
+    c.ellipse(HEAD_CX, HEAD_CY, HEAD_RX, HEAD_RY, SKIN, LINE, 6)
+    c.ellipse(HEAD_CX, 272, 92, 46, SKIN_SH)
+    c.ellipse(HEAD_CX, 262, 84, 40, SKIN)
 
 
 def draw_eyepatch(c: Canvas):
-    """Black eyepatch; the strap only shows on the bare temple side."""
-    c.line([(150, 214), (176, 242), (194, 260)], PATCH, 8)
-    c.ellipse(208, 274, 40, 38, (24, 24, 30, 255))
-    c.ellipse(208, 274, 37, 35, PATCH)
-    c.arc([(171), (239), (245), (309)], 150, 265, (64, 68, 84, 255), 3)
-    for a in (200, 220, 240):
-        c.ellipse(208 + math.cos(math.radians(a)) * 31, 274 + math.sin(math.radians(a)) * 29,
-                  2.0, 2.0, (98, 102, 118, 255))
+    c.ellipse(PATCH_CX, PATCH_CY, 46, 50, PATCH, LINE, 4)
+    c.ellipse(PATCH_CX - 5, PATCH_CY - 6, 35, 38, (32, 32, 40, 255))
+    # straps disappear under the fringe
+    c.line([(PATCH_CX - 44, PATCH_CY - 18), (PATCH_CX - 70, PATCH_CY - 42)], PATCH, 8)
+    c.line([(PATCH_CX + 44, PATCH_CY - 22), (PATCH_CX + 72, PATCH_CY - 46)], PATCH, 8)
 
 
-def draw_eye(c: Canvas, cx, cy, state="open", flip=False):
-    """state: open | half | closed | happy | wide | teary | wink"""
-    if state in ("closed", "happy"):
-        if state == "happy":
-            c.arc([(cx - 34), (cy - 12), (cx + 34), (cy + 30)], 200, 340, EYE_PUPIL, 7)
-            c.arc([(cx - 30), (cy + 2), (cx + 30), (cy + 34)], 200, 340, EYE_PUPIL, 5)
-        else:
-            c.arc([(cx - 32), (cy - 8), (cx + 32), (cy + 26)], 200, 340, EYE_PUPIL, 6)
-        # lashes
-        c.line([(cx - 30, cy + 4), (cx - 18, cy - 6)], EYE_PUPIL, 4)
-        return
-
-    rx, ry = 32, 40
+def draw_eye(c: Canvas, state="open"):
+    cx, cy = EYE_CX, EYE_CY
+    rx, ry = 34, 40
     if state == "half":
-        ry = 26
+        ry = 28
     if state == "wide":
-        rx, ry = 34, 45
-    if state == "wink":
-        # closed eye with a cheerful sweep
-        c.arc([(cx - 30), (cy - 10), (cx + 30), (cy + 32)], 200, 340, EYE_PUPIL, 6)
-        c.line([(cx - 26, cy + 10), (cx - 12, cy + 2)], EYE_PUPIL, 4)
+        rx, ry = 36, 44
+
+    if state in ("closed", "happy", "wink"):
+        if state == "happy":
+            c.arc([cx - 32, cy - 16, cx + 32, cy + 26], 200, 340, LINE, 8)
+        else:
+            c.arc([cx - 32, cy - 10, cx + 32, cy + 24], 200, 340, LINE, 8)
+        c.line([(cx - 30, cy + 4), (cx - 16, cy - 6)], LINE, 5)
         return
 
-    # sclera
-    c.ellipse(cx, cy, rx, ry, EYE_WHITE)
-    # iris
-    c.ellipse(cx, cy + 2, rx - 4, ry - 4, EYE_IRIS)
-    c.ellipse(cx, cy + 6, rx - 10, ry - 10, EYE_IRIS_DK)
-    # pupil
-    c.ellipse(cx, cy + 4, 10, 14, EYE_PUPIL)
-    # highlights
-    c.ellipse(cx - 10, cy - 14, 8, 9, (255, 255, 255, 235))
-    c.ellipse(cx + 10, cy + 12, 4, 4, (255, 255, 255, 180))
+    c.ellipse(cx, cy, rx, ry, EYE_WHITE, LINE, 4)
+    c.ellipse(cx, cy + 3, rx - 4, ry - 4, IRIS)
+    c.ellipse(cx, cy + 6, rx - 11, ry - 11, IRIS_DK)
+    c.ellipse(cx - 2, cy - 1, rx - 15, ry - 15, IRIS_HI)
+    c.ellipse(cx, cy + 2, 10, 13, PUPIL)
+    c.ellipse(cx - 13, cy - 16, 9, 10, (255, 255, 255, 252))
+    c.ellipse(cx + 13, cy + 15, 5, 5, (255, 255, 255, 215))
     if state == "teary":
-        c.ellipse(cx + 2, cy + 20, rx - 6, 7, (200, 226, 246, 200))
-    # upper lash line
-    c.arc([(cx - rx), (cy - ry - 2), (cx + rx), (cy + ry - 2)], 195, 345, EYE_PUPIL, 6)
-    # lash flick
-    f = -1 if flip else 1
-    c.line([(cx + f * (rx - 2), cy - ry + 6), (cx + f * (rx + 10), cy - ry - 2)], EYE_PUPIL, 4)
+        c.ellipse(cx, cy + 20, rx - 7, 9, (216, 234, 250, 225))
+    c.arc([cx - rx - 2, cy - ry - 4, cx + rx + 2, cy + ry - 4], 190, 350, LINE, 10)
+    c.line([(cx + rx - 2, cy - ry + 10), (cx + rx + 16, cy - ry - 2)], LINE, 6)
 
 
-def draw_brows(c: Canvas, mood="neutral"):
+def draw_brow(c: Canvas, mood="neutral"):
     if mood == "angry":
-        c.line([(282, 222), (338, 210)], BROW, 7)
+        c.line([(288, 176), (352, 168)], (92, 96, 118, 255), 7)
     elif mood == "sad":
-        c.line([(284, 214), (338, 226)], BROW, 7)
+        c.line([(290, 170), (352, 182)], (92, 96, 118, 255), 7)
     elif mood == "up":
-        c.line([(284, 210), (338, 204)], BROW, 7)
+        c.line([(290, 166), (352, 160)], (92, 96, 118, 255), 7)
     else:
-        c.arc([(282), (206), (340), (236)], 200, 340, BROW, 6)
+        c.arc([286, 164, 354, 194], 200, 340, (92, 96, 118, 255), 6)
+
+
+def draw_nose(c: Canvas):
+    c.line([(MOUTH_CX - 4, MOUTH_CY - 22), (MOUTH_CX + 4, MOUTH_CY - 22)],
+           (226, 198, 198, 255), 4)
 
 
 def draw_mouth(c: Canvas, kind="neutral"):
+    x, y = MOUTH_CX, MOUTH_CY
     if kind == "smile":
-        c.arc([(232), (294), (282), (328)], 20, 160, MOUTH, 6)
+        c.arc([x - 18, y - 12, x + 18, y + 12], 20, 160, MOUTH, 6)
     elif kind == "grin":
-        c.pieslice([(228), (292), (286), (334)], 0, 180, MOUTH)
-        c.pieslice([(240), (310), (276), (332)], 0, 180, TONGUE)
+        c.pieslice([x - 20, y - 10, x + 20, y + 24], 0, 180, MOUTH, LINE, 4)
     elif kind == "open":
-        c.ellipse(256, 314, 17, 21, MOUTH)
-        c.ellipse(256, 322, 12, 10, TONGUE)
+        c.ellipse(x, y + 2, 13, 17, MOUTH, LINE, 4)
+        c.ellipse(x, y + 10, 8, 7, TONGUE)
     elif kind == "frown":
-        c.arc([(232), (310), (282), (338)], 200, 340, MOUTH, 6)
+        c.arc([x - 16, y + 2, x + 16, y + 22], 200, 340, MOUTH, 6)
     elif kind == "pout":
-        c.ellipse(256, 316, 12, 9, MOUTH)
+        c.ellipse(x, y, 9, 5, MOUTH)
     elif kind == "smirk":
-        c.arc([(234), (300), (288), (328)], 10, 120, MOUTH, 6)
-        c.line([(288, 308), (294, 302)], MOUTH, 4)
+        c.arc([x - 16, y - 6, x + 18, y + 12], 10, 120, MOUTH, 6)
     elif kind == "wave":
-        pts = [(238, 316), (246, 308), (256, 316), (266, 308), (276, 316)]
-        c.line(pts, MOUTH, 5)
+        c.line([(x - 15, y + 2), (x - 7, y - 6), (x, y + 2), (x + 7, y - 6), (x + 15, y + 2)],
+               MOUTH, 6)
     else:
-        c.arc([(244), (322), (270), (336)], 20, 160, MOUTH, 5)
+        c.ellipse(x, y, 7, 4, MOUTH)
 
 
 def draw_blush(c: Canvas, strength=1.0):
-    a = max(20, min(90, int(72 * strength)))
-    col = (246, 158, 160, a)
-    c.ellipse(182, 314, 20, 12, col)
-    c.ellipse(340, 312, 27, 15, col)
+    a = max(20, min(95, int(72 * strength)))
+    col = (247, 166, 174, a)
+    c.blend_ellipse(160, 268, 27, 13, col)
+    c.blend_ellipse(350, 264, 30, 14, col)
 
 
+# --------------------------------------------------------------------- body --
 def draw_body(c: Canvas):
-    # coat / shoulders
-    c.poly(
-        [
-            (78, 512),
-            (96, 424),
-            (156, 380),
-            (204, 394),
-            (256, 406),
-            (308, 394),
-            (356, 380),
-            (416, 424),
-            (434, 512),
-        ],
-        (42, 46, 64, 255),
-    )
-    # rim light along the shoulders so the silhouette reads on a dark screen
-    c.line([(112, 486), (126, 440), (164, 410)], (70, 78, 104, 255), 5)
-    c.line([(400, 486), (386, 440), (348, 410)], (70, 78, 104, 255), 5)
-    # coat fold shading
-    c.line([(150, 430), (196, 402)], (30, 32, 46, 255), 10)
-    c.line([(362, 430), (316, 402)], (30, 32, 46, 255), 10)
+    # --- arms ---------------------------------------------------------------
+    c.poly([(196, 342), (176, 400), (188, 424), (206, 402), (212, 356)], COAT, LINE, 5)
+    c.poly([(316, 342), (336, 400), (324, 424), (306, 402), (300, 356)], COAT, LINE, 5)
+    c.ellipse(182, 420, 17, 11, SHIRT, LINE, 4)
+    c.ellipse(330, 420, 17, 11, SHIRT, LINE, 4)
 
-    # neck
-    c.poly([(234, 356), (278, 356), (284, 404), (228, 404)], SKIN_SH)
-    c.ellipse(256, 398, 32, 18, SKIN_SH)
+    # --- coat tails behind ---------------------------------------------------
+    c.poly([(206, 396), (232, 392), (228, 476), (186, 494), (196, 440)], COAT, LINE, 5)
+    c.poly([(306, 396), (280, 392), (284, 476), (326, 494), (316, 440)], COAT, LINE, 5)
 
-    # high stand-up collar behind the neck
-    c.poly([(202, 412), (200, 366), (240, 358), (252, 398)], (58, 62, 84, 255))
-    c.poly([(310, 412), (312, 366), (272, 358), (260, 398)], (58, 62, 84, 255))
-    c.line([(206, 372), (242, 362)], SHIRT, 6)
-    c.line([(306, 372), (270, 362)], SHIRT, 6)
+    # --- legs: socks + boots -------------------------------------------------
+    for x0 in (222, 266):
+        c.poly([(x0, 430), (x0 + 24, 430), (x0 + 24, 466), (x0, 466)], (252, 252, 254, 255), LINE, 4)
+    for x0 in (216, 268):
+        c.poly([(x0, 462), (x0 + 28, 462), (x0 + 30, 500), (x0 - 2, 500)], BOOT, LINE, 4)
+        c.line([(x0 + 5, 472), (x0 + 23, 472)], (206, 208, 222, 255), 3)
+        c.line([(x0 + 5, 482), (x0 + 23, 482)], (206, 208, 222, 255), 3)
 
-    # white shirt front
+    # --- shorts --------------------------------------------------------------
+    c.poly([(212, 402), (300, 402), (298, 438), (212, 438)], (32, 32, 40, 255), LINE, 4)
+    c.line([(256, 406), (256, 436)], LINE, 3)
 
-    # cravat knot + two short tails
-    c.poly([(236, 406), (276, 406), (274, 422), (256, 430), (238, 422)], CRAVAT)
-    c.ellipse(256, 417, 8, 7, (66, 72, 104, 255))
-    c.poly([(240, 430), (226, 470), (246, 458), (256, 434)], CRAVAT)
-    c.poly([(272, 430), (286, 470), (266, 458), (256, 434)], CRAVAT)
+    # --- shirt + waistcoat ---------------------------------------------------
+    c.poly([(224, 330), (288, 330), (286, 360), (226, 360)], SHIRT, LINE, 4)
+    c.poly([(228, 352), (284, 352), (280, 436), (256, 448), (232, 436)], VEST, LINE, 5)
+    c.line([(256, 360), (256, 432)], VEST_SH, 4)
+    for y in (372, 392, 412):
+        c.ellipse(256, y, 4, 4, (202, 178, 136, 255))
 
-    # lapels + gold buttons
-    c.poly([(204, 396), (232, 394), (210, 482), (180, 456)], (62, 68, 92, 255))
-    c.poly([(308, 396), (280, 394), (302, 482), (332, 456)], (62, 68, 92, 255))
-    c.ellipse(210, 440, 4, 4, GOLD)
-    c.ellipse(302, 440, 4, 4, GOLD)
+    # --- tailcoat front panels ----------------------------------------------
+    c.poly([(190, 344), (226, 330), (228, 408), (200, 448), (186, 400)], COAT, LINE, 5)
+    c.poly([(322, 344), (286, 330), (284, 408), (312, 448), (326, 400)], COAT, LINE, 5)
+    c.line([(198, 356), (206, 404)], COAT_HI, 5)
+    c.line([(314, 356), (306, 404)], COAT_HI, 5)
+
+    # --- collar + bow --------------------------------------------------------
+    c.poly([(238, 322), (274, 322), (270, 348), (242, 348)], SHIRT, LINE, 4)
+    c.poly([(238, 322), (220, 340), (250, 350), (250, 330)], SHIRT, LINE, 4)
+    c.poly([(274, 322), (292, 340), (262, 350), (262, 330)], SHIRT, LINE, 4)
+    c.poly([(230, 336), (254, 344), (252, 360), (228, 352)], BOW, LINE, 4)
+    c.poly([(282, 336), (258, 344), (260, 360), (284, 352)], BOW, LINE, 4)
+    c.ellipse(256, 348, 9, 10, BOW, LINE, 4)
+    c.ellipse(256, 348, 4, 4, GEM)
 
 
 def draw_hat(c: Canvas):
-    """Small top hat sitting on the head, tilted; the fringe overlaps its brim."""
-    # brim sits on the skull, mostly hidden by the fringe afterwards
-    c.ellipse(206, 138, 108, 19, HAT)
-    c.ellipse(206, 133, 104, 15, (36, 36, 46, 255))
-
-    # crown, tilted: right side sits higher
-    c.poly([(120, 132), (136, 44), (272, 34), (292, 122)], HAT)
-    c.poly([(132, 124), (146, 56), (262, 48), (278, 114)], (38, 38, 50, 255))
-
-    # band
-    c.poly([(126, 116), (140, 96), (280, 86), (288, 104)], HAT_BAND)
-
-    # crown highlight
-    c.line([(152, 54), (196, 48)], (100, 106, 134, 255), 4)
+    """Big top hat worn on top of the hair (drawn after the fringe)."""
+    # crown
+    c.poly([(146, 118), (168, 34), (340, 26), (362, 110)], HAT, LINE, 6)
+    c.poly([(160, 110), (178, 48), (330, 40), (344, 104)], (42, 42, 54, 255))
+    # white band
+    c.poly([(150, 108), (172, 82), (356, 74), (362, 96)], HAT_BAND)
+    # brim
+    c.ellipse(254, 124, 158, 24, HAT, LINE, 6)
+    c.ellipse(254, 118, 150, 18, (44, 44, 58, 255))
+    # highlight
+    c.line([(186, 52), (238, 46)], (96, 100, 128, 255), 4)
 
 
+# --------------------------------------------------------------------- fx ----
 def draw_zzz(c: Canvas):
-    for i, (x, y, sz) in enumerate([(360, 150, 18), (388, 118, 14), (410, 92, 11)]):
-        c.line([(x, y), (x + sz, y)], (120, 140, 180, 230), 4)
-        c.line([(x + sz, y), (x, y + sz)], (120, 140, 180, 230), 4)
-        c.line([(x, y + sz), (x + sz, y + sz)], (120, 140, 180, 230), 4)
+    for x, y, sz in [(396, 168, 20), (420, 132, 15), (440, 102, 11)]:
+        c.line([(x, y), (x + sz, y)], (120, 140, 180, 235), 5)
+        c.line([(x + sz, y), (x, y + sz)], (120, 140, 180, 235), 5)
+        c.line([(x, y + sz), (x + sz, y + sz)], (120, 140, 180, 235), 5)
 
 
 def draw_sweat(c: Canvas):
-    c.poly([(356, 176), (368, 206), (356, 214), (344, 206)], (150, 200, 240, 235))
-    c.ellipse(356, 204, 6, 6, (150, 200, 240, 235))
+    c.poly([(388, 168), (400, 202), (388, 212), (376, 202)], (150, 200, 240, 240), LINE, 3)
 
 
-def draw_tear(c: Canvas, x=300):
-    c.poly([(x, 268), (x + 9, 292), (x, 298), (x - 9, 292)], (140, 196, 244, 230))
+def draw_tear(c: Canvas, x=346):
+    c.poly([(x, 252), (x + 9, 282), (x, 290), (x - 9, 282)], (140, 196, 244, 235), LINE, 3)
 
 
 def draw_sparkles(c: Canvas, pts):
-    for (x, y, r) in pts:
+    for x, y, r in pts:
         c.poly([(x, y - r), (x + r * 0.28, y - r * 0.28), (x + r, y),
                 (x + r * 0.28, y + r * 0.28), (x, y + r),
                 (x - r * 0.28, y + r * 0.28), (x - r, y),
-                (x - r * 0.28, y - r * 0.28)], (255, 236, 168, 235))
+                (x - r * 0.28, y - r * 0.28)], (255, 232, 150, 240))
 
 
 def draw_hearts(c: Canvas):
-    for x, y, r in [(372, 250, 13), (398, 210, 9)]:
-        c.ellipse(x - r * 0.55, y - r * 0.45, r * 0.55, r * 0.55, (232, 96, 112, 220))
-        c.ellipse(x + r * 0.55, y - r * 0.45, r * 0.55, r * 0.55, (232, 96, 112, 220))
-        c.poly([(x - r * 1.05, y - r * 0.2), (x + r * 1.05, y - r * 0.2), (x, y + r)], (232, 96, 112, 220))
+    for x, y, r in [(402, 250, 14), (426, 208, 10)]:
+        c.ellipse(x - r * 0.5, y - r * 0.42, r * 0.5, r * 0.5, (232, 96, 112, 225))
+        c.ellipse(x + r * 0.5, y - r * 0.42, r * 0.5, r * 0.5, (232, 96, 112, 225))
+        c.poly([(x - r, y - r * 0.2), (x + r, y - r * 0.2), (x, y + r)], (232, 96, 112, 225))
 
 
 def draw_anger(c: Canvas):
-    c.line([(352, 168), (372, 188)], (212, 74, 74, 235), 6)
-    c.line([(372, 168), (352, 188)], (212, 74, 74, 235), 6)
-    c.line([(362, 160), (362, 196)], (212, 74, 74, 235), 5)
+    c.line([(384, 166), (406, 188)], (212, 74, 74, 235), 6)
+    c.line([(406, 166), (384, 188)], (212, 74, 74, 235), 6)
+    c.line([(395, 158), (395, 196)], (212, 74, 74, 235), 5)
 
 
 def draw_question(c: Canvas):
-    c.arc([(352), (150), (392), (196)], 160, 420, (150, 160, 200, 235), 7)
-    c.line([(372, 196), (372, 212)], (150, 160, 200, 235), 7)
-    c.ellipse(372, 226, 4, 4, (150, 160, 200, 235))
+    c.arc([382, 146, 420, 190], 160, 420, (150, 160, 200, 240), 7)
+    c.line([(402, 190), (402, 206)], (150, 160, 200, 240), 7)
+    c.ellipse(402, 218, 4, 4, (150, 160, 200, 240))
 
 
-# ------------------------------------------------------------ composition --
+# --------------------------------------------------------------- composition -
 def render(name: str, spec: dict) -> Image.Image:
     c = Canvas()
     draw_hair_back(c)
-    draw_face(c)
-    if spec.get("hat", True):
-        draw_hat(c)
+    draw_body(c)
+    draw_head(c)
     draw_hair_front(c)
     draw_eyepatch(c)
-    draw_brows(c, spec.get("brow", "neutral"))
-    draw_eye(c, 302, 272, spec.get("eye_r", "open"), flip=True)
+    if spec.get("hat"):
+        draw_hat(c)
+    draw_brow(c, spec.get("brow", "neutral"))
+    draw_eye(c, spec.get("eye", "open"))
+    draw_nose(c)
     draw_mouth(c, spec.get("mouth", "neutral"))
     if spec.get("blush"):
         draw_blush(c, spec["blush"])
-    draw_body(c)
     for extra in spec.get("extras", []):
         extra(c)
     return c.save(os.path.join(OUT, f"{name}.png"))
 
 
 EMOTIONS = {
-    "neutral":    dict(eye_r="open", eye_l="open", mouth="neutral"),
-    "happy":      dict(eye_r="happy", eye_l="happy", mouth="grin", blush=1.0,
-                       extras=[lambda c: draw_sparkles(c, [(370, 130, 14), (120, 160, 10)])]),
-    "laughing":   dict(eye_r="happy", eye_l="happy", mouth="open", blush=0.9,
-                       extras=[lambda c: draw_sparkles(c, [(380, 150, 16), (110, 140, 12)])]),
-    "funny":      dict(eye_r="happy", eye_l="wink", mouth="grin", blush=0.7),
-    "winking":    dict(eye_r="open", eye_l="wink", mouth="smirk", blush=0.5),
-    "sad":        dict(eye_r="open", eye_l="open", brow="sad", mouth="frown",
-                       extras=[lambda c: draw_tear(c, 300)]),
-    "crying":     dict(eye_r="teary", eye_l="teary", brow="sad", mouth="open", blush=0.6,
-                       extras=[lambda c: (draw_tear(c, 296), draw_tear(c, 214))]),
-    "angry":      dict(eye_r="open", eye_l="open", brow="angry", mouth="pout",
-                       extras=[draw_anger]),
-    "surprised":  dict(eye_r="wide", eye_l="wide", brow="up", mouth="open"),
-    "shocked":    dict(eye_r="wide", eye_l="wide", brow="up", mouth="open",
-                       extras=[draw_sweat]),
-    "thinking":   dict(eye_r="half", eye_l="open", brow="up", mouth="smirk",
-                       extras=[draw_question]),
-    "cool":       dict(eye_r="half", eye_l="half", brow="angry", mouth="smirk"),
-    "relaxed":    dict(eye_r="closed", eye_l="closed", mouth="smile", blush=0.7),
-    "sleepy":     dict(eye_r="closed", eye_l="closed", mouth="wave",
-                       extras=[draw_zzz]),
-    "silly":      dict(eye_r="happy", eye_l="wink", mouth="wave", blush=0.8),
-    "confused":   dict(eye_r="open", eye_l="half", brow="up", mouth="wave",
-                       extras=[draw_question]),
-    "loving":     dict(eye_r="happy", eye_l="happy", mouth="smile", blush=1.0,
-                       extras=[draw_hearts]),
-    "embarrassed": dict(eye_r="half", eye_l="half", brow="sad", mouth="pout", blush=1.0,
+    "neutral":     dict(eye="open", mouth="neutral"),
+    "happy":       dict(eye="happy", mouth="grin", blush=1.0,
+                        extras=[lambda c: draw_sparkles(c, [(400, 150, 14), (112, 168, 10)])]),
+    "laughing":    dict(eye="happy", mouth="open", blush=0.9,
+                        extras=[lambda c: draw_sparkles(c, [(408, 168, 16), (104, 158, 12)])]),
+    "funny":       dict(eye="wink", mouth="grin", blush=0.7),
+    "winking":     dict(eye="wink", mouth="smirk", blush=0.5),
+    "sad":         dict(eye="open", brow="sad", mouth="frown",
+                        extras=[lambda c: draw_tear(c, 340)]),
+    "crying":      dict(eye="teary", brow="sad", mouth="open", blush=0.6,
+                        extras=[lambda c: draw_tear(c, 336)]),
+    "angry":       dict(eye="open", brow="angry", mouth="pout", extras=[draw_anger]),
+    "surprised":   dict(eye="wide", brow="up", mouth="open"),
+    "shocked":     dict(eye="wide", brow="up", mouth="open", extras=[draw_sweat]),
+    "thinking":    dict(eye="half", brow="up", mouth="smirk", extras=[draw_question]),
+    "cool":        dict(eye="half", brow="angry", mouth="smirk", hat=True),
+    "relaxed":     dict(eye="closed", mouth="smile", blush=0.7),
+    "sleepy":      dict(eye="closed", mouth="wave", extras=[draw_zzz]),
+    "silly":       dict(eye="wink", mouth="wave", blush=0.8),
+    "confused":    dict(eye="open", brow="up", mouth="wave", extras=[draw_question]),
+    "loving":      dict(eye="happy", mouth="smile", blush=1.0, extras=[draw_hearts]),
+    "embarrassed": dict(eye="half", brow="sad", mouth="pout", blush=1.0,
                         extras=[draw_sweat]),
-    "confident":  dict(eye_r="open", eye_l="half", brow="angry", mouth="smirk",
-                       extras=[lambda c: draw_sparkles(c, [(380, 160, 12)])]),
-    "delicious":  dict(eye_r="happy", eye_l="happy", mouth="open", blush=1.0,
-                       extras=[lambda c: draw_sparkles(c, [(360, 180, 10)])]),
+    "confident":   dict(eye="open", brow="angry", mouth="smirk", hat=True,
+                        extras=[lambda c: draw_sparkles(c, [(406, 178, 12)])]),
+    "delicious":   dict(eye="happy", mouth="open", blush=1.0,
+                        extras=[lambda c: draw_sparkles(c, [(392, 196, 10)])]),
 }
 
 
@@ -426,6 +430,4 @@ if __name__ == "__main__":
         imgs.append(render(name, spec))
         print("rendered", name)
     contact_sheet(imgs, os.path.join(os.path.dirname(OUT), "preview.png"))
-    print("done ->", os.path.dirname(OUT))
-
-
+    print("done ->", OUT)
