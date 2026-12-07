@@ -27,6 +27,7 @@
 #include <cstdio>
 #include <ctime>
 #include <string>
+#include <cstring>
 #include <mutex>
 
 #include <esp_lcd_touch_cst9217.h>
@@ -55,6 +56,7 @@ public:
         first_ts_ = settings.GetInt("first", 0);
         touches_ = settings.GetInt("tch", 0);
         aff_carry_ = settings.GetInt("affc", 0);
+        chats_today_ = settings.GetInt("chat", 0);
         day_ = settings.GetString("day", "");
         Clamp();
     }
@@ -75,6 +77,7 @@ public:
         settings.SetInt("first", (int32_t)first_ts_);
         settings.SetInt("tch", touches_);
         settings.SetInt("affc", aff_carry_);
+        settings.SetInt("chat", chats_today_);
         settings.SetString("day", day_);
     }
 
@@ -124,19 +127,20 @@ public:
         last_ts_ = now;
 
         std::string today = Today();
-        if (today != day_) {  // 跨天，摸头次数重置
+        if (today != day_) {  // 跨天，摸头和聊天次数重置
             day_ = today;
             touches_ = 0;
+            chats_today_ = 0;
         }
         Clamp();
         SaveLocked();
     }
 
-    // 被摸头：好感+1（每天前 3 次才有效，人会腻），心情+5，耐心+10
+    // 被摸头：好感+1（每天前 5 次才有效，人会腻），心情+5，耐心+10
     int TouchHead() {
         std::lock_guard<std::mutex> lock(mutex_);
         TickLocked();
-        int gain = touches_ < 3 ? 1 : 0;
+        int gain = touches_ < 5 ? 1 : 0;
         affinity_ = std::min(100, affinity_ + gain);
         mood_ = std::min(100, mood_ + 5);
         patience_ = std::min(100, patience_ + 10);
@@ -148,6 +152,54 @@ public:
         Clamp();
         SaveLocked();
         return gain;
+    }
+
+
+    // 一轮对话结束：好感 +1（每天最多 3 次），心情 +2，耐心 +5
+    void NoteChat() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        TickLocked();
+        if (chats_today_ >= 3) {
+            return;
+        }
+        chats_today_++;
+        affinity_ = std::min(100, affinity_ + 1);
+        mood_ = std::min(100, mood_ + 2);
+        patience_ = std::min(100, patience_ + 5);
+        Clamp();
+        SaveLocked();
+    }
+
+    // 云端下发的情绪会经过显示层，这里换算成心情波动。
+    // 同一轮里 TTS 会反复设置情绪，所以 30 秒内只计一次。
+    void OnEmotion(const char* emotion) {
+        if (emotion == nullptr) {
+            return;
+        }
+        time_t now = time(nullptr);
+        if (now < 1700000000) {
+            return;
+        }
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (last_emo_ts_ != 0 && now - last_emo_ts_ < 30) {
+            return;
+        }
+        int delta = 0;
+        if (!strcmp(emotion, "happy") || !strcmp(emotion, "laughing") ||
+            !strcmp(emotion, "funny") || !strcmp(emotion, "loving")) {
+            delta = 5;
+        } else if (!strcmp(emotion, "angry")) {
+            delta = -8;
+        } else if (!strcmp(emotion, "sad") || !strcmp(emotion, "crying")) {
+            delta = -3;
+        } else if (!strcmp(emotion, "surprised") || !strcmp(emotion, "shocked")) {
+            delta = 2;
+        } else {
+            return;  // neutral 等不算
+        }
+        mood_ = std::clamp(mood_ + delta, 0, 100);
+        last_emo_ts_ = (int32_t)now;
+        SaveLocked();
     }
 
     std::string Json() {
@@ -214,12 +266,17 @@ private:
     int trust_ = 10;
     int patience_ = 70;
     int touches_ = 0;
+    int32_t chats_today_ = 0;
+    int32_t last_emo_ts_ = 0;
     int32_t aff_carry_ = 0;  // 好感衰减的秒数余量，保证跨多次 tick 也能按整天扣
     int32_t last_ts_ = 0;
     int32_t first_ts_ = 0;
     std::string day_;
 };
 // ================================================================
+
+static PetStateStore* g_pet = nullptr;
+static bool g_internal_emotion = false;
 
 #define TAG "WaveshareEsp32s3TouchAMOLED2inch16"
 
@@ -308,6 +365,16 @@ public:
                         width, height, offset_x, offset_y, mirror_x, mirror_y, swap_xy) {
         // Note: UI customization should be done in SetupUI(), not in constructor
         // to ensure lvgl objects are created before accessing them
+    }
+
+    // 云端下发的情绪都会经过这里（TTS 开始时设置表情），顺便换算成心情波动。
+    // 摸头触发的内部表情用 g_internal_emotion 排除，避免重复计分。
+    bool SetEmotion(const char* emotion) override {
+        bool ok = SpiLcdDisplay::SetEmotion(emotion);
+        if (!g_internal_emotion && g_pet != nullptr) {
+            g_pet->OnEmotion(emotion);
+        }
+        return ok;
     }
 
     virtual void SetupUI() override {
@@ -571,6 +638,7 @@ public:
         InitializeTools();
         pet_.Load();
         pet_.Tick();
+        g_pet = &pet_;
         StartTouchTask();
     }
 
@@ -580,7 +648,15 @@ public:
         auto* self = static_cast<WaveshareEsp32s3TouchAMOLED2inch16*>(arg);
         bool last_pressed = false;
         int64_t press_start = 0;
+        DeviceState prev_state = kDeviceStateUnknown;
         while (true) {
+            // 一轮对话结束（从说话/聆听回到待命）：好感 +1，每天最多 3 次
+            DeviceState state = Application::GetInstance().GetDeviceState();
+            if (state == kDeviceStateIdle &&
+                (prev_state == kDeviceStateSpeaking || prev_state == kDeviceStateListening)) {
+                self->OnConversationEnd();
+            }
+            prev_state = state;
             if (self->touch_ != nullptr) {
                 esp_lcd_touch_read_data(self->touch_);
                 uint16_t x = 0, y = 0;
@@ -600,12 +676,19 @@ public:
         }
     }
 
+    void OnConversationEnd() {
+        pet_.NoteChat();
+        ESP_LOGI(TAG, "conversation counted, affinity=%d", pet_.affinity());
+    }
+
     void OnTap() {
         int gain = pet_.TouchHead();
         auto display = GetDisplay();
+        g_internal_emotion = true;
         if (display != nullptr && !display->SetEmotion("happy")) {
             display->SetEmotion("neutral");
         }
+        g_internal_emotion = false;
         ESP_LOGI(TAG, "pet tap: affinity+%d -> %d", gain, pet_.affinity());
     }
 

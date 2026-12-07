@@ -35,6 +35,17 @@ apply_overlay.py                  # 把 overlay 覆盖到上游源码树
 
 上游版本固定为 `64fce182127080bcb7854c13206dc37a60ccd217`（2026-12-03）。
 
+## 关系数值（离线可验证）
+
+固件把"好感 / 心情 / 精力 / 信任 / 耐心"存在 NVS，按时间惰性衰减。
+没有板子时用模拟器验证节奏：
+
+```bash
+python -m pip install matplotlib
+python tools/sim_pet_state.py --days 30
+# 生成 art/relation_curves.png，并打印每 3 天的数值
+```
+
 ## 构建
 
 推送到 `main` 会自动触发 [Actions](.github/workflows/build.yml)：
