@@ -5,7 +5,7 @@
 
 ## 1. 现状
 
-- 20 张手绘表情 + 17 个同义名（`happy` 复制自 `laughing`、`sad` 复制自 `crying` 等），共 37 个文件
+- 20 张手绘表情 + 17 个同义名（`happy`/`smile` 用「平常」那张、`joy`/`laugh` 用「大笑」、`sad` 用「哭」等），共 37 个文件
 - 每张 360×360，PNG8 + tRNS（透明索引），单张约 40 KB，整套不到 1 MB
 - 源文件是那张 5×4 的表情表：`overlay/main/assets/character/source_sheet.png`
 
