@@ -13,9 +13,12 @@
 #include "i2c_device.h"
 
 #include <esp_log.h>
+#include <esp_timer.h>
 #include <esp_lcd_panel_vendor.h>
 #include <driver/i2c_master.h>
 #include <driver/spi_master.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "esp_io_expander_tca9554.h"
 #include "settings.h"
 
@@ -24,6 +27,7 @@
 #include <cstdio>
 #include <ctime>
 #include <string>
+#include <mutex>
 
 #include <esp_lcd_touch_cst9217.h>
 #include <esp_lvgl_port.h>
@@ -36,6 +40,11 @@
 class PetStateStore {
 public:
     void Load() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        LoadLocked();
+    }
+
+    void LoadLocked() {
         Settings settings("pet", false);
         affinity_ = settings.GetInt("aff", 30);
         mood_ = settings.GetInt("mood", 50);
@@ -50,6 +59,11 @@ public:
     }
 
     void Save() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        SaveLocked();
+    }
+
+    void SaveLocked() {
         Settings settings("pet", true);
         settings.SetInt("aff", affinity_);
         settings.SetInt("mood", mood_);
@@ -64,6 +78,11 @@ public:
 
     // 按经过时间结算衰减/恢复
     void Tick() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        TickLocked();
+    }
+
+    void TickLocked() {
         time_t now = time(nullptr);
         if (now < 1700000000) {
             return;  // 还没同步到真实时间，先不动数值
@@ -72,7 +91,7 @@ public:
             first_ts_ = now;
             last_ts_ = now;
             day_ = Today();
-            Save();
+            SaveLocked();
             return;
         }
         int64_t elapsed = (int64_t)now - last_ts_;
@@ -99,12 +118,13 @@ public:
             touches_ = 0;
         }
         Clamp();
-        Save();
+        SaveLocked();
     }
 
     // 被摸头：好感+1（每天前 3 次才有效，人会腻），心情+5，耐心+10
     int TouchHead() {
-        Tick();
+        std::lock_guard<std::mutex> lock(mutex_);
+        TickLocked();
         int gain = touches_ < 3 ? 1 : 0;
         affinity_ = std::min(100, affinity_ + gain);
         mood_ = std::min(100, mood_ + 5);
@@ -115,11 +135,12 @@ public:
             day_ = Today();
         }
         Clamp();
-        Save();
+        SaveLocked();
         return gain;
     }
 
     std::string Json() {
+        std::lock_guard<std::mutex> lock(mutex_);
         char buf[320];
         snprintf(buf, sizeof(buf),
                  "{\"affinity\":%d,\"mood\":%d,\"energy\":%d,\"trust\":%d,"
@@ -175,6 +196,7 @@ private:
         patience_ = std::clamp(patience_, 0, 100);
     }
 
+    std::mutex mutex_;
     int affinity_ = 30;
     int mood_ = 50;
     int energy_ = 85;
@@ -330,6 +352,7 @@ private:
     CustomLcdDisplay* display_;
     CustomBacklight* backlight_;
     esp_io_expander_handle_t io_expander = NULL;
+    esp_lcd_touch_handle_t touch_ = nullptr;
     PowerSaveTimer* power_save_timer_;
     PetStateStore pet_;
 
@@ -471,11 +494,9 @@ private:
         ESP_ERROR_CHECK(esp_lcd_new_panel_io_i2c(i2c_bus_, &tp_io_config, &tp_io_handle));
         ESP_LOGI(TAG, "Initialize touch controller");
         ESP_ERROR_CHECK(esp_lcd_touch_new_i2c_cst9217(tp_io_handle, &tp_cfg, &tp));
-        const lvgl_port_touch_cfg_t touch_cfg = {
-            .disp = lv_display_get_default(),
-            .handle = tp,
-        };
-        lvgl_port_add_touch(&touch_cfg);
+        touch_ = tp;
+        // 触摸面板由 pet_touch 任务独占读取，避免两个读者同时访问同一个 I2C 设备。
+        // （这块板子的 UI 没有依赖 LVGL 触摸手势，所以不影响现有界面。）
         ESP_LOGI(TAG, "Touch panel initialized successfully");
     }
 
@@ -531,6 +552,46 @@ public:
         InitializeTools();
         pet_.Load();
         pet_.Tick();
+        StartTouchTask();
+    }
+
+
+    // 轻点屏幕 = 摸头。独立轮询触摸，不走 LVGL 事件链，避免和 UI 抢事件。
+    static void TouchTaskEntry(void* arg) {
+        auto* self = static_cast<WaveshareEsp32s3TouchAMOLED2inch16*>(arg);
+        bool last_pressed = false;
+        int64_t press_start = 0;
+        while (true) {
+            if (self->touch_ != nullptr) {
+                esp_lcd_touch_read_data(self->touch_);
+                uint16_t x = 0, y = 0;
+                uint8_t count = 1;
+                bool pressed = esp_lcd_touch_get_coordinates(self->touch_, &x, &y, nullptr, &count, 1);
+                int64_t now = esp_timer_get_time();
+                if (pressed && !last_pressed) {
+                    press_start = now;
+                } else if (!pressed && last_pressed) {
+                    if (now - press_start < 500000) {  // 500ms 内的轻点算摸头
+                        self->OnTap();
+                    }
+                }
+                last_pressed = pressed;
+            }
+            vTaskDelay(pdMS_TO_TICKS(60));
+        }
+    }
+
+    void OnTap() {
+        int gain = pet_.TouchHead();
+        auto display = GetDisplay();
+        if (display != nullptr && !display->SetEmotion("happy")) {
+            display->SetEmotion("neutral");
+        }
+        ESP_LOGI(TAG, "pet tap: affinity+%d -> %d", gain, pet_.affinity());
+    }
+
+    void StartTouchTask() {
+        xTaskCreate(TouchTaskEntry, "pet_touch", 4096, this, 3, nullptr);
     }
 
     virtual AudioCodec* GetAudioCodec() override {
