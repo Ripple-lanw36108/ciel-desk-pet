@@ -54,6 +54,7 @@ public:
         last_ts_ = settings.GetInt("last", 0);
         first_ts_ = settings.GetInt("first", 0);
         touches_ = settings.GetInt("tch", 0);
+        aff_carry_ = settings.GetInt("affc", 0);
         day_ = settings.GetString("day", "");
         Clamp();
     }
@@ -73,6 +74,7 @@ public:
         settings.SetInt("last", (int32_t)last_ts_);
         settings.SetInt("first", (int32_t)first_ts_);
         settings.SetInt("tch", touches_);
+        settings.SetInt("affc", aff_carry_);
         settings.SetString("day", day_);
     }
 
@@ -99,17 +101,26 @@ public:
             return;
         }
         double hours = (double)elapsed / 3600.0;
-        int days = (int)(elapsed / 86400);
-        if (days > 0) {
-            // 好感：每天 -1，但保留 20 的底线（人不会因为久没见就彻底归零）
-            affinity_ = std::max(20, affinity_ - days);
+        // 好感：每满 24 小时 -1，保留 20 的底线。
+        // 用秒数余量累加，这样无论结算间隔是 1 小时还是 3 天，衰减都是准的。
+        aff_carry_ += (int32_t)std::min<int64_t>(elapsed, 86400 * 400);
+        while (aff_carry_ >= 86400) {
+            affinity_ = std::max(20, affinity_ - 1);
+            aff_carry_ -= 86400;
         }
         // 心情：每小时向 50 回归，约 6 小时完成大半
         mood_ += (int)std::lround((50 - mood_) * std::min(1.0, hours / 6.0));
-        // 精力：每 30 分钟掉 1，最低 20
-        energy_ = std::max(20, energy_ - (int)(elapsed / 1800));
-        // 耐心：每 5 分钟恢复 1，最高 100
-        patience_ = std::min(100, patience_ + (int)(elapsed / 300));
+        // 精力：白天每 30 分钟 -1（最低 20），23:00-7:00 按睡眠恢复（每 10 分钟 +1）
+        struct tm tm_now;
+        time_t now_t = now;
+        localtime_r(&now_t, &tm_now);
+        if (tm_now.tm_hour >= 23 || tm_now.tm_hour < 7) {
+            energy_ = std::min(100, energy_ + (int)(elapsed / 600));
+        } else {
+            energy_ = std::max(20, energy_ - (int)(elapsed / 1800));
+        }
+        // 耐心：每小时恢复 1，最高 100（恢复得慢，才值得被消耗）
+        patience_ = std::min(100, patience_ + (int)(elapsed / 3600));
         last_ts_ = now;
 
         std::string today = Today();
@@ -203,6 +214,7 @@ private:
     int trust_ = 10;
     int patience_ = 70;
     int touches_ = 0;
+    int32_t aff_carry_ = 0;  // 好感衰减的秒数余量，保证跨多次 tick 也能按整天扣
     int32_t last_ts_ = 0;
     int32_t first_ts_ = 0;
     std::string day_;
