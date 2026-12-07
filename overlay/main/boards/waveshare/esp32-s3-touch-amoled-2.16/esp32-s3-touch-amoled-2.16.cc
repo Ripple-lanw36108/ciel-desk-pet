@@ -493,8 +493,15 @@ private:
         tp_io_config.scl_speed_hz = 400*  1000;
         ESP_ERROR_CHECK(esp_lcd_new_panel_io_i2c(i2c_bus_, &tp_io_config, &tp_io_handle));
         ESP_LOGI(TAG, "Initialize touch controller");
-        ESP_ERROR_CHECK(esp_lcd_touch_new_i2c_cst9217(tp_io_handle, &tp_cfg, &tp));
-        touch_ = tp;
+        esp_err_t touch_err = esp_lcd_touch_new_i2c_cst9217(tp_io_handle, &tp_cfg, &tp);
+        if (touch_err != ESP_OK) {
+            // 触摸芯片型号不匹配（板子上是 CST9220，上游驱动是 CST9217）时不要开机即崩，
+            // 只是关掉摸头功能，语音和表情照常工作。
+            ESP_LOGE(TAG, "touch init failed (%s), tap-to-pet disabled", esp_err_to_name(touch_err));
+            touch_ = nullptr;
+        } else {
+            touch_ = tp;
+        }
         // 触摸面板由 pet_touch 任务独占读取，避免两个读者同时访问同一个 I2C 设备。
         // （这块板子的 UI 没有依赖 LVGL 触摸手势，所以不影响现有界面。）
         ESP_LOGI(TAG, "Touch panel initialized successfully");
