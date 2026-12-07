@@ -7,6 +7,7 @@
 | --- | --- |
 | 让 AI 帮你装好 | **[INSTALL_FOR_AI.md](INSTALL_FOR_AI.md)** ← 给 AI 读的执行手册 |
 | 自己动手装 | 同上，第 2～5 步 |
+| 第一次烧录、怕烧坏 | **[FIRST_FLASH.md](FIRST_FLASH.md)** ← 烧不坏的原因、备份回滚、急救 |
 | 换角色 / 换画风 | [CUSTOMIZE_CHARACTER.md](CUSTOMIZE_CHARACTER.md) |
 | 让他说话像夏尔 | [PERSONA_CIEL.md](PERSONA_CIEL.md) |
 | 自己编译 | 见下方「构建」 |

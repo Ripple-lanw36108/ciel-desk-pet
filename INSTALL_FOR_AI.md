@@ -54,6 +54,10 @@ python scripts/build.py waveshare/esp32-s3-touch-amoled-2.16 --name esp32-s3-tou
 
 ## 3. 烧录（AI 可执行，需要人类插线）
 
+> 第一次烧录前，脚本会自动把板子的整片 flash 备份成 `factory-backup.bin`（16 MB）。
+> 想退回原厂状态：`python tools/flash_ciel.py --restore factory-backup.bin`。
+> ESP32 的 ROM bootloader 是出厂固化的，固件写坏了也能按住 BOOT 重新进下载模式，烧不坏。
+
 1. 用 USB-C 线把板子连到电脑。**人工确认**：屏幕是否亮起/电脑是否出现新串口。
 2. 运行：
 

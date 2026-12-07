@@ -124,6 +124,21 @@ def read_repo_slug() -> str:
     raise AssertionError
 
 
+def backup_flash(port: str, tool: list[str], path: str) -> None:
+    print("[i] 先备份板子当前的整片 flash（16 MB，约 1-3 分钟）。")
+    print("    以后想退回原厂状态，就用 --restore 把它写回去。")
+    result = run(tool + ["--chip", CHIP, "-p", port, "-b", "460800",
+                         "read_flash", "0x0", "0x1000000", path], check=False)
+    if result.returncode != 0:
+        die(
+            "备份失败，先不烧录更稳妥。可能是没进下载模式：\n"
+            "    按住 BOOT → 点一下 RESET → 松开 BOOT，再重试；\n"
+            "    或者加 --no-backup 跳过备份（不推荐）。",
+            4,
+        )
+    print(f"[ok] 备份已保存: {path} ({os.path.getsize(path) // 1024} KB)")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Flash the Ciel desk-pet firmware")
     ap.add_argument("--bin", default=DEFAULT_BIN, help=f"firmware file (default: {DEFAULT_BIN})")
@@ -131,7 +146,23 @@ def main() -> None:
     ap.add_argument("--baud", default=BAUD, help=f"baud rate (default: {BAUD})")
     ap.add_argument("--download", action="store_true", help="download the newest release firmware first")
     ap.add_argument("--erase", action="store_true", help="erase the whole flash before writing")
+    ap.add_argument("--no-backup", action="store_true",
+                    help="skip the one-time factory firmware backup")
+    ap.add_argument("--restore", metavar="FILE",
+                    help="write a previously saved full-flash backup back to the board")
     args = ap.parse_args()
+
+    # restore does not need a firmware file at all
+    if args.restore:
+        if not os.path.exists(args.restore):
+            die(f"找不到备份文件: {args.restore}", 2)
+        port = args.port or find_port()
+        tool = esptool_cmd()
+        print(f"[i] 正在把 {args.restore} 写回板子 ...")
+        run(tool + ["--chip", CHIP, "-p", port, "-b", "460800",
+                    "write_flash", "-z", "0x0", args.restore])
+        print("[ok] 已恢复原厂固件，设备会自动重启。")
+        return
 
     binary = args.bin
     if args.download or not os.path.exists(binary):
@@ -145,6 +176,12 @@ def main() -> None:
 
     port = args.port or find_port()
     tool = esptool_cmd()
+
+    backup_path = "factory-backup.bin"
+    if not args.no_backup and not os.path.exists(backup_path):
+        backup_flash(port, tool, backup_path)
+    elif os.path.exists(backup_path):
+        print(f"[i] 已有备份 {backup_path}，跳过备份（想重做请先删掉它）")
 
     if args.erase:
         print("[i] 正在擦除整片 flash ...")
