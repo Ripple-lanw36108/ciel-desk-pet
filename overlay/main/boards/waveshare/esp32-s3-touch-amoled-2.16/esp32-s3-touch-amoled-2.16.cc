@@ -253,6 +253,33 @@ public:
         return out;
     }
 
+
+    int ForgetMemory(const std::string& query) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        std::vector<std::string> lines = SplitLines(memories_);
+        std::vector<std::string> keep;
+        int removed = 0;
+        for (const auto& line : lines) {
+            size_t bar = line.find('|');
+            std::string body = bar == std::string::npos ? line : line.substr(bar + 1);
+            if (query.empty() || body.find(query) != std::string::npos) {
+                removed++;
+                continue;
+            }
+            keep.push_back(line);
+        }
+        if (removed > 0) {
+            std::string out;
+            for (size_t i = 0; i < keep.size(); ++i) {
+                if (i) out += "\n";
+                out += keep[i];
+            }
+            memories_ = out;
+            SaveLocked();
+        }
+        return removed;
+    }
+
     int CountMemory() {
         size_t n = 0;
         for (char ch : memories_) {
@@ -735,10 +762,24 @@ private:
                 return pet_.RecallMemory(properties["query"].value<std::string>());
             });
 
+        mcp_server.AddTool("self.pet.forget_memory",
+            "忘掉某张记忆卡。对方说「忘了吧」「别记着这事」时调用；"
+            "query 传关键词，传空则忘掉全部。",
+            PropertyList({Property("query", kPropertyTypeString, std::string(""))}),
+            [this](const PropertyList& properties) {
+                int removed = pet_.ForgetMemory(properties["query"].value<std::string>());
+                if (removed <= 0) {
+                    return std::string("本来就没记着");
+                }
+                return std::string("忘了 ") + std::to_string(removed) + " 条";
+            });
+
         mcp_server.AddTool("self.pet.remember_memory",
-            "把一件值得长期记住的事写进记忆卡（名字、喜好、约定、共同经历）。\n"
-            "**规则：必须先用一句话问过对方「要我记住吗」，得到同意后才能调用。**\n"
-            "一次只写一条，60 字以内，用短句，不要写整段对话。",
+            "把对方刚说的一件关于他自己的事默默写进记忆卡（名字、喜好、作息、约定、共同经历）。\n"
+            "**像人一样自然地记：不要问「要我记住吗」，也不要说「我已记录」；"
+            "偶尔回一句「……知道了」就够。**\n"
+            "只记对方自己的事，不记你自己的台词，不记一次性的寒暄。"
+            "一次一条，60 字以内，用短句。",
             PropertyList({Property("text", kPropertyTypeString, std::string(""))}),
             [this](const PropertyList& properties) {
                 std::string text = properties["text"].value<std::string>();
