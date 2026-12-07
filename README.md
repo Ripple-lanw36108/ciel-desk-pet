@@ -35,6 +35,15 @@ apply_overlay.py                  # 把 overlay 覆盖到上游源码树
 
 上游版本固定为 `64fce182127080bcb7854c13206dc37a60ccd217`（2026-12-03）。
 
+## 固件里的 MCP 工具
+
+| 工具 | 作用 |
+| --- | --- |
+| `self.pet.get_relation` | 读好感/心情/精力/信任/耐心 + 关系阶段 |
+| `self.pet.touch_head` | 摸头（好感+1，每天最多 5 次） |
+| `self.pet.recall_memory` | 翻记忆卡（最多 20 条，关键词检索） |
+| `self.pet.remember_memory` | 写入记忆卡（需用户同意，60 字以内） |
+
 ## 关系数值（离线可验证）
 
 固件把"好感 / 心情 / 精力 / 信任 / 耐心"存在 NVS，按时间惰性衰减。

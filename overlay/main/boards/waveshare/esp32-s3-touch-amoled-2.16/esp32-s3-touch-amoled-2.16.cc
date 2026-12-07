@@ -27,6 +27,7 @@
 #include <cstdio>
 #include <ctime>
 #include <string>
+#include <vector>
 #include <cstring>
 #include <mutex>
 
@@ -57,6 +58,7 @@ public:
         touches_ = settings.GetInt("tch", 0);
         aff_carry_ = settings.GetInt("affc", 0);
         chats_today_ = settings.GetInt("chat", 0);
+        memories_ = settings.GetString("mem", "");
         day_ = settings.GetString("day", "");
         Clamp();
     }
@@ -78,6 +80,7 @@ public:
         settings.SetInt("tch", touches_);
         settings.SetInt("affc", aff_carry_);
         settings.SetInt("chat", chats_today_);
+        settings.SetString("mem", memories_);
         settings.SetString("day", day_);
     }
 
@@ -202,6 +205,107 @@ public:
         SaveLocked();
     }
 
+
+    // ---- 记忆卡 -----------------------------------------------------------
+    // 存 20 条短句，每行 "epoch|文本"。只记关系性的事实，不记逐字对话。
+    int AddMemory(const std::string& text) {
+        std::string clipped = ClipUtf8(text, 60);
+        if (clipped.empty()) {
+            return -1;
+        }
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (memories_.find(clipped) != std::string::npos) {  // 已经记过
+            return CountMemory();
+        }
+        time_t now = time(nullptr);
+        long ts = (now > 1700000000) ? (long)now : 0;
+        std::string line = std::to_string(ts) + "|" + clipped;
+        memories_ = memories_.empty() ? line : memories_ + "\n" + line;
+        TrimMemory();
+        SaveLocked();
+        return CountMemory();
+    }
+
+    std::string RecallMemory(const std::string& query) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        std::vector<std::string> lines = SplitLines(memories_);
+        std::vector<std::string> picked;
+        bool has_query = !query.empty() && query != "最近";
+        for (auto it = lines.rbegin(); it != lines.rend() && picked.size() < 5; ++it) {
+            const std::string& line = *it;
+            size_t bar = line.find('|');
+            std::string body = bar == std::string::npos ? line : line.substr(bar + 1);
+            if (has_query && body.find(query) == std::string::npos) {
+                continue;
+            }
+            picked.push_back(body);
+        }
+        if (picked.empty()) {
+            return "（没有相关的记忆）";
+        }
+        std::string out;
+        for (size_t i = 0; i < picked.size(); ++i) {
+            out += std::to_string(i + 1) + ") " + picked[i];
+            if (i + 1 < picked.size()) {
+                out += "\n";
+            }
+        }
+        return out;
+    }
+
+    int CountMemory() {
+        size_t n = 0;
+        for (char ch : memories_) {
+            if (ch == '\n') n++;
+        }
+        return memories_.empty() ? 0 : (int)n + 1;
+    }
+
+private:
+    static std::string ClipUtf8(const std::string& s, size_t max_chars) {
+        size_t chars = 0, i = 0;
+        for (; i < s.size(); ++i) {
+            if ((s[i] & 0xC0) != 0x80) {
+                if (chars == max_chars) {
+                    break;
+                }
+                chars++;
+            }
+        }
+        return s.substr(0, i);
+    }
+
+    static std::vector<std::string> SplitLines(const std::string& s) {
+        std::vector<std::string> out;
+        size_t start = 0;
+        while (start < s.size()) {
+            size_t end = s.find('\n', start);
+            if (end == std::string::npos) {
+                end = s.size();
+            }
+            if (end > start) {
+                out.push_back(s.substr(start, end - start));
+            }
+            start = end + 1;
+        }
+        return out;
+    }
+
+    void TrimMemory() {
+        std::vector<std::string> lines = SplitLines(memories_);
+        while (lines.size() > 20) {
+            lines.erase(lines.begin());
+        }
+        std::string out;
+        for (size_t i = 0; i < lines.size(); ++i) {
+            if (i) out += "\n";
+            out += lines[i];
+        }
+        memories_ = out;
+    }
+
+public:
+
     std::string Json() {
         std::lock_guard<std::mutex> lock(mutex_);
         char buf[320];
@@ -267,6 +371,7 @@ private:
     int patience_ = 70;
     int touches_ = 0;
     int32_t chats_today_ = 0;
+    std::string memories_;   // 每行 "epoch|文本"，最多 20 行
     int32_t last_emo_ts_ = 0;
     int32_t aff_carry_ = 0;  // 好感衰减的秒数余量，保证跨多次 tick 也能按整天扣
     int32_t last_ts_ = 0;
@@ -620,6 +725,28 @@ private:
                 return std::string("好感+") + std::to_string(gain) +
                        "，当前好感" + std::to_string(pet_.affinity()) + "，心情" +
                        std::to_string(pet_.mood());
+            });
+
+        mcp_server.AddTool("self.pet.recall_memory",
+            "翻你的记忆卡。query 传关键词（人名、地点、事情），留空或传「最近」就返回最近几张。\n"
+            "聊到以前的事、或者对方问「你还记得吗」时先调用它，再回应。",
+            PropertyList({Property("query", kPropertyTypeString, std::string("最近"))}),
+            [this](const PropertyList& properties) {
+                return pet_.RecallMemory(properties["query"].value<std::string>());
+            });
+
+        mcp_server.AddTool("self.pet.remember_memory",
+            "把一件值得长期记住的事写进记忆卡（名字、喜好、约定、共同经历）。\n"
+            "**规则：必须先用一句话问过对方「要我记住吗」，得到同意后才能调用。**\n"
+            "一次只写一条，60 字以内，用短句，不要写整段对话。",
+            PropertyList({Property("text", kPropertyTypeString, std::string(""))}),
+            [this](const PropertyList& properties) {
+                std::string text = properties["text"].value<std::string>();
+                int count = pet_.AddMemory(text);
+                if (count < 0) {
+                    return std::string("记忆是空的，没记成");
+                }
+                return std::string("记住了，现在一共 ") + std::to_string(count) + " 张记忆卡";
             });
     }
 
