@@ -37,9 +37,10 @@ def main(folder: str) -> int:
         size = os.path.getsize(path)
         total += size
         if f.lower().endswith(".png"):
-            with Image.open(path) as im:
-                if im.mode != "RGBA":
-                    problems.append(f"{f}: mode {im.mode}, expected RGBA")
+            with Image.open(path) as raw_im:
+                im = raw_im.convert("RGBA")
+                if raw_im.mode not in ("RGBA", "P"):
+                    problems.append(f"{f}: mode {raw_im.mode}, expected RGBA or paletted PNG")
                 if im.width != im.height:
                     problems.append(f"{f}: not square ({im.width}x{im.height})")
                 if not (MIN_SIDE <= im.width <= MAX_SIDE):

@@ -25,10 +25,10 @@
 
 ```
 overlay/
-├── main/assets/character/        # 35 张 360×360 透明 PNG（文件名 = 情绪名）+ 预览图
+├── main/assets/character/        # 37 张 360×360 透明 PNG（文件名 = 情绪名）+ 预览图 + 源表情表
 ├── main/CMakeLists.txt           # +4 行：默认表情集合指向上面的目录
 ├── scripts/build_default_assets.py  # +5 行：让打包脚本接受目录路径
-└── tools/                        # 生成表情 / 校验 / 烧录脚本
+└── tools/                        # 表情表切图 / 预览 / 校验脚本
 apply_overlay.py                  # 把 overlay 覆盖到上游源码树
 ```
 
