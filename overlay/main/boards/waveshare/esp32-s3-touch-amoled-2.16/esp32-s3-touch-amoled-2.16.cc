@@ -59,6 +59,7 @@ public:
         aff_carry_ = settings.GetInt("affc", 0);
         chats_today_ = settings.GetInt("chat", 0);
         memories_ = settings.GetString("mem", "");
+        last_interact_ts_ = settings.GetInt("lasti", 0);
         day_ = settings.GetString("day", "");
         Clamp();
     }
@@ -81,6 +82,7 @@ public:
         settings.SetInt("affc", aff_carry_);
         settings.SetInt("chat", chats_today_);
         settings.SetString("mem", memories_);
+        settings.SetInt("lasti", last_interact_ts_);
         settings.SetString("day", day_);
     }
 
@@ -149,6 +151,7 @@ public:
         patience_ = std::min(100, patience_ + 10);
         energy_ = std::max(0, energy_ - 1);
         touches_++;
+        last_interact_ts_ = (int32_t)time(nullptr);
         if (touches_ == 1) {
             day_ = Today();
         }
@@ -166,6 +169,7 @@ public:
             return;
         }
         chats_today_++;
+        last_interact_ts_ = (int32_t)time(nullptr);
         affinity_ = std::min(100, affinity_ + 1);
         mood_ = std::min(100, mood_ + 2);
         patience_ = std::min(100, patience_ + 5);
@@ -333,6 +337,49 @@ private:
 
 public:
 
+
+    // 长按 BOOT 时显示的关系面板
+    std::string PanelText() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        TickLocked();
+        char buf[200];
+        snprintf(buf, sizeof(buf), "好感 %d · %s · 认识 %d 天\n心情 %s · 记忆 %d 张",
+                 affinity_, Stage(), Days(), MoodWord(), CountMemory());
+        return std::string(buf);
+    }
+
+    // 待机表情：由数值决定，云端说话时不要用这个覆盖
+    const char* IdleEmotion() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        TickLocked();
+        if (IdleDays() >= 3) return "bored";     // 被冷落好几天
+        if (energy_ < 30) return "sleepy";
+        if (mood_ < 30) return "sad";
+        if (affinity_ < 20) return "cool";
+        if (affinity_ >= 75 && mood_ >= 60) return "loving";
+        return "neutral";
+    }
+
+    int IdleDays() {
+        if (last_interact_ts_ == 0) {
+            return 0;
+        }
+        time_t now = time(nullptr);
+        if (now < 1700000000) {
+            return 0;
+        }
+        return (int)(((int64_t)now - last_interact_ts_) / 86400);
+    }
+
+private:
+    const char* MoodWord() const {
+        if (mood_ >= 70) return "不错";
+        if (mood_ >= 40) return "一般";
+        return "低落";
+    }
+
+public:
+
     std::string Json() {
         std::lock_guard<std::mutex> lock(mutex_);
         char buf[320];
@@ -399,6 +446,7 @@ private:
     int touches_ = 0;
     int32_t chats_today_ = 0;
     std::string memories_;   // 每行 "epoch|文本"，最多 20 行
+    int32_t last_interact_ts_ = 0;
     int32_t last_emo_ts_ = 0;
     int32_t aff_carry_ = 0;  // 好感衰减的秒数余量，保证跨多次 tick 也能按整天扣
     int32_t last_ts_ = 0;
@@ -619,7 +667,28 @@ private:
         ESP_ERROR_CHECK(spi_bus_initialize(SPI2_HOST, &buscfg, SPI_DMA_CH_AUTO));
     }
 
+    void ShowRelationPanel() {
+        auto display = GetDisplay();
+        if (display == nullptr) {
+            return;
+        }
+        std::string panel = pet_.PanelText();
+        display->ShowNotification(panel, 5000);
+        ESP_LOGI(TAG, "relation panel: %s", panel.c_str());
+    }
+
+    void RefreshIdleExpression() {
+        auto display = GetDisplay();
+        if (display == nullptr) {
+            return;
+        }
+        g_internal_emotion = true;
+        display->SetEmotion(pet_.IdleEmotion());
+        g_internal_emotion = false;
+    }
+
     void InitializeButtons() {
+        boot_button_.OnLongPress([this]() { ShowRelationPanel(); });
         boot_button_.OnClick([this]() {
             auto& app = Application::GetInstance();
             if (app.GetDeviceState() == kDeviceStateStarting) {
@@ -808,6 +877,7 @@ public:
         pet_.Tick();
         g_pet = &pet_;
         StartTouchTask();
+        RefreshIdleExpression();
     }
 
 
@@ -817,6 +887,7 @@ public:
         bool last_pressed = false;
         int64_t press_start = 0;
         DeviceState prev_state = kDeviceStateUnknown;
+        int64_t last_idle_refresh = 0;
         while (true) {
             // 一轮对话结束（从说话/聆听回到待命）：好感 +1，每天最多 3 次
             DeviceState state = Application::GetInstance().GetDeviceState();
@@ -825,6 +896,13 @@ public:
                 self->OnConversationEnd();
             }
             prev_state = state;
+
+            // 待机时每分钟按数值刷新一次表情（说话/聆听期间不打扰）
+            int64_t now_us = esp_timer_get_time();
+            if (state == kDeviceStateIdle && now_us - last_idle_refresh > 60000000LL) {
+                last_idle_refresh = now_us;
+                self->RefreshIdleExpression();
+            }
             if (self->touch_ != nullptr) {
                 esp_lcd_touch_read_data(self->touch_);
                 uint16_t x = 0, y = 0;
