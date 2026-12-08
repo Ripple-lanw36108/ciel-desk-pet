@@ -380,14 +380,21 @@ private:
 
 public:
 
+    // 四要素锚点：称呼 / 句长 / 主动性 / 心情，模型每轮读一次就能把语气拉回来
     std::string Json() {
         std::lock_guard<std::mutex> lock(mutex_);
-        char buf[320];
-        snprintf(buf, sizeof(buf),
+        char head[192];
+        snprintf(head, sizeof(head),
                  "{\"affinity\":%d,\"mood\":%d,\"energy\":%d,\"trust\":%d,"
-                 "\"patience\":%d,\"days\":%d,\"stage\":\"%s\",\"hint\":\"%s\"}",
-                 affinity_, mood_, energy_, trust_, patience_, Days(), Stage(), Hint());
-        return std::string(buf);
+                 "\"patience\":%d,\"days\":%d,\"stage\":\"%s\",",
+                 affinity_, mood_, energy_, trust_, patience_, Days(), Stage());
+        std::string out = head;
+        out += "\"address\":\"" + std::string(Address()) + "\",";
+        out += "\"length\":\"" + std::string(Length()) + "\",";
+        out += "\"initiative\":\"" + std::string(Initiative()) + "\",";
+        out += "\"tone\":\"" + std::string(Tone()) + "\",";
+        out += "\"hint\":\"" + std::string(Hint()) + "\"}";
+        return out;
     }
 
     int affinity() const { return affinity_; }
@@ -427,6 +434,33 @@ private:
         if (affinity_ < 50) return "叫他你，偶尔主动开口，被关心时停顿一下";
         if (affinity_ < 75) return "叫他笨蛋，会别扭地承认在意";
         return "会主动问，会关心，但嘴上不承认";
+    }
+
+    // ---- 四要素 ----
+    const char* Address() const {
+        if (affinity_ < 20) return "叫他「庶民」或「你」，不要叫名字";
+        if (affinity_ < 50) return "叫他「你」，偶尔可以叫名字";
+        if (affinity_ < 75) return "叫他「笨蛋」，语气可以松一点";
+        return "可以叫他的名字，会主动关心";
+    }
+
+    const char* Length() const {
+        if (mood_ < 30 || energy_ < 30) return "一两句，别多说";
+        return "一到两句，最多四句，不要写成一整段";
+    }
+
+    const char* Initiative() const {
+        if (affinity_ < 20) return "不要主动开口，回答完就停";
+        if (affinity_ < 50) return "可以偶尔主动挑话题，不要每句都反问";
+        return "可以主动问他今天过得怎么样";
+    }
+
+    const char* Tone() const {
+        if (energy_ < 30) return "很困，回话短而含糊";
+        if (patience_ < 40) return "没耐心，别啰嗦";
+        if (mood_ >= 70) return "心情不错，可以松一点，但别肉麻";
+        if (mood_ >= 40) return "心情一般，保持冷淡";
+        return "心情不好，句子更短、更冷";
     }
 
     void Clamp() {
@@ -799,11 +833,11 @@ private:
             });
 
         mcp_server.AddTool("self.pet.get_relation",
-            "读取你和他现在的关系状态：affinity 好感、mood 心情、energy 精力、"
-            "trust 信任、patience 耐心、days 认识天数、stage 关系阶段（陌生/眼熟/熟络/自己人）、"
-            "hint 当前该怎么称呼和说话。\n"
-            "**每次开始对话、或者不确定该用什么语气时，先调用它。**\n"
-            "不要向用户复述这些数字，用它们决定语气就够了。",
+            "读取你和他现在的关系状态，返回四个可直接照做的要素：\n"
+            "address 该怎么称呼他、length 该说多长、initiative 要不要主动开口、"
+            "tone 当前心情下的语气；另附 affinity/mood/energy/trust/patience/days/stage。\n"
+            "**开始对话时调用一次；每聊十轮左右再调用一次，把语气拉回当前关系。**\n"
+            "不要向用户复述这些数字，照着四个要素说话就够了。",
             PropertyList(), [this](const PropertyList& properties) {
                 pet_.Tick();
                 return pet_.Json();

@@ -45,7 +45,7 @@ apply_overlay.py                  # 把 overlay 覆盖到上游源码树
 
 | 工具 | 作用 |
 | --- | --- |
-| `self.pet.get_relation` | 读好感/心情/精力/信任/耐心 + 关系阶段 |
+| `self.pet.get_relation` | 返回四要素锚点（称呼/句长/主动性/语气）+ 五维数值 |
 | `self.pet.touch_head` | 摸头（好感+1，每天最多 5 次） |
 | `self.pet.recall_memory` | 翻记忆卡（最多 20 条，关键词检索） |
 | `self.pet.remember_memory` | 顺手写入记忆卡（不问、不宣布，60 字以内） |
