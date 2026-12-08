@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 upstream/
 .DS_Store
+audition/
+*.mp3
+*.wav

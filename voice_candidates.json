@@ -1,0 +1,30 @@
+{
+  "candidates": [
+    {
+      "id": "edge-yunxi",
+      "engine": "edge",
+      "voice": "zh-CN-YunxiNeural",
+      "rate": "-10%"
+    },
+    {
+      "id": "edge-yunjian",
+      "engine": "edge",
+      "voice": "zh-CN-YunjianNeural",
+      "rate": "-10%"
+    },
+    {
+      "id": "edge-yunxia",
+      "engine": "edge",
+      "voice": "zh-CN-YunxiaNeural",
+      "rate": "-10%"
+    }
+  ],
+  "openai": {
+    "base_url": "https://api.openai.com/v1",
+    "api_key_env": "OPENAI_API_KEY",
+    "model": "gpt-4o-mini-tts"
+  },
+  "http": {
+    "timeout": 120
+  }
+}

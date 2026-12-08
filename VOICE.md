@@ -92,7 +92,29 @@
 
 ---
 
-## 六、下一步
+## 六、批量试听（脚本）
+
+`ash
+# 1) 改候选：voice_candidates.json（默认给了三个 Edge 音色）
+python tools/voice_audition.py --dry-run
+
+# 2) 批量合成 5 句台词（Edge TTS 免费，先 pip install edge-tts）
+python tools/voice_audition.py --config voice_candidates.json --out audition
+
+# 3) 打开 audition/index.html，逐个听、打分
+`
+
+候选可以是：
+
+| engine | 用法 |
+| --- | --- |
+| edge | 免费，pip install edge-tts，直接填音色名 |
+| openai | 需要 OPENAI_API_KEY，填 oice |
+| http | 任意 HTTP 接口（CosyVoice / Fish / GPT-SoVITS 网关），POST {text, ...payload} |
+
+**盲听规则**：页面不显示候选人，只显示 A/B/C；打完分点计算总分，答案在 udition/key.json。
+
+## 七、下一步
 
 - 板子到了之后，先在 xiaozhi.me 用路线 A 试 3～5 个音色，用上面 5 句话打分。
 - 如果都不满意，再评估自建（我可以给一份 CosyVoice 的最小配置）。
