@@ -56,6 +56,30 @@ apply_overlay.py                  # 把 overlay 覆盖到上游源码树
 | `self.pet.import_memory` | 导入记忆（覆盖前自动快照） |
 | `self.pet.restore_memory_backup` | 还原导入前的快照 |
 
+## 主动开口（条件式）
+
+他不会没话找话，只在三种时候主动弹提示 + 出声（每天最多一次）：
+
+| 条件 | 他说 | 表情 |
+| --- | --- | --- |
+| 三天以上没互动 | 还知道回来。 | 无聊 |
+| 23:00–02:00 还醒着 | 这么晚了，还不睡。 | 困 |
+| 白天六小时没理 | 水凉了。 | 冷淡/无聊 |
+
+提醒会记录在 `get_relation` 的 `nudge` 字段里，下次对话时他会**顺着这句话开口**，而不是重新打招呼。
+
+## 人设基准测试
+
+同一段 30 轮对话，分别用「无记忆 / 全历史 / 只有记忆卡」三种配置跑一遍，
+输出平均字数、OOC 次数、棋局比喻次数、复读、记忆命中：
+
+```bash
+export OPENAI_API_KEY=sk-...
+export MODEL=gpt-4o-mini
+python tools/persona_bench.py --out bench.md
+python tools/persona_bench.py --dry-run   # 不联网，只验证脚本
+```
+
 ## 设计参考
 
 我们的关系数值、记忆分层、人设防漂移都参考了这几个开源项目的做法：

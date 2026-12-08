@@ -62,6 +62,9 @@ public:
         trust_gain_today_ = settings.GetInt("trustd", 0);
         memories_ = settings.GetString("mem", "");
         memories_backup_ = settings.GetString("membak", "");
+        nudge_day_ = settings.GetString("nday", "");
+        last_nudge_ts_ = settings.GetInt("nts", 0);
+        last_nudge_text_ = settings.GetString("ntext", "");
         last_interact_ts_ = settings.GetInt("lasti", 0);
         day_ = settings.GetString("day", "");
         Clamp();
@@ -87,6 +90,9 @@ public:
         settings.SetInt("trustd", trust_gain_today_);
         settings.SetString("mem", memories_);
         settings.SetString("membak", memories_backup_);
+        settings.SetString("nday", nudge_day_);
+        settings.SetInt("nts", last_nudge_ts_);
+        settings.SetString("ntext", last_nudge_text_);
         settings.SetInt("lasti", last_interact_ts_);
         settings.SetString("day", day_);
     }
@@ -426,6 +432,58 @@ public:
         return CountMemory();
     }
 
+    // ---- 主动开口：只在该开口的时候 ---------------------------------------
+    // 条件：三天没来 / 深夜还没睡 / 白天六小时没互动。每天最多一次。
+    std::string NudgeText() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        time_t now = time(nullptr);
+        if (now < 1700000000) {
+            return "";
+        }
+        if (nudge_day_ == Today()) {
+            return "";  // 今天已经提醒过
+        }
+        int64_t idle = (last_interact_ts_ == 0) ? 0 : (int64_t)now - last_interact_ts_;
+        struct tm tm_now;
+        localtime_r(&now, &tm_now);
+        int hour = tm_now.tm_hour;
+        if (idle >= 3 * 86400) {
+            return "还知道回来。";
+        }
+        if ((hour >= 23 || hour < 2) && idle >= 3600) {
+            return "这么晚了，还不睡。";
+        }
+        if (hour >= 8 && hour < 22 && idle >= 6 * 3600) {
+            return "水凉了。";
+        }
+        return "";
+    }
+
+    const char* NudgeEmotion() const {
+        if (affinity_ < 20) return "cool";
+        return "bored";
+    }
+
+    void MarkNudged(const std::string& text) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        nudge_day_ = Today();
+        last_nudge_ts_ = (int32_t)time(nullptr);
+        last_nudge_text_ = text;
+        SaveLocked();
+    }
+
+    std::string RecentNudge() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        time_t now = time(nullptr);
+        if (now < 1700000000 || last_nudge_ts_ == 0) {
+            return "";
+        }
+        if ((int64_t)now - last_nudge_ts_ > 86400) {
+            return "";
+        }
+        return last_nudge_text_;
+    }
+
     int CountMemory() {
         size_t n = 0;
         for (char ch : memories_) {
@@ -537,6 +595,7 @@ public:
         out += "\"tone\":\"" + std::string(Tone()) + "\",";
         out += "\"register\":\"" + std::string(Register()) + "\",";
         out += "\"memories\":" + std::to_string(CountMemory()) + ",";
+        out += "\"nudge\":\"" + RecentNudge() + "\",";
         out += std::string("\"consolidate\":") + (CountMemory() >= 12 ? "true" : "false") + ",";
         out += "\"hint\":\"" + std::string(Hint()) + "\"}";
         return out;
@@ -642,6 +701,9 @@ private:
     int32_t trust_gain_today_ = 0;  // 每天信任最多涨 6
     std::string memories_;   // 每行 "epoch|文本"，最多 20 行
     std::string memories_backup_;  // 导入前的快照
+    std::string nudge_day_;        // 今天已经主动提醒过
+    int32_t last_nudge_ts_ = 0;
+    std::string last_nudge_text_;
     int32_t last_interact_ts_ = 0;
     int32_t last_emo_ts_ = 0;
     int32_t aff_carry_ = 0;  // 好感衰减的秒数余量，保证跨多次 tick 也能按整天扣
@@ -871,6 +933,17 @@ private:
         std::string panel = pet_.PanelText();
         display->ShowNotification(panel, 5000);
         ESP_LOGI(TAG, "relation panel: %s", panel.c_str());
+    }
+
+    // 条件式主动开口：只在该开口时弹提示 + 出声，每天最多一次
+    void MaybeNudge() {
+        std::string text = pet_.NudgeText();
+        if (text.empty()) {
+            return;
+        }
+        pet_.MarkNudged(text);
+        Application::GetInstance().Alert("", text.c_str(), pet_.NudgeEmotion(), "popup");
+        ESP_LOGI(TAG, "nudge: %s", text.c_str());
     }
 
     void RefreshIdleExpression() {
@@ -1132,6 +1205,7 @@ public:
         g_pet = &pet_;
         StartTouchTask();
         RefreshIdleExpression();
+        MaybeNudge();
     }
 
 
@@ -1156,6 +1230,7 @@ public:
             if (state == kDeviceStateIdle && now_us - last_idle_refresh > 60000000LL) {
                 last_idle_refresh = now_us;
                 self->RefreshIdleExpression();
+                self->MaybeNudge();
             }
             if (self->touch_ != nullptr) {
                 esp_lcd_touch_read_data(self->touch_);
