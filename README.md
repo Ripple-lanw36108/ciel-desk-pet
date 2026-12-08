@@ -9,7 +9,7 @@
 | 自己动手装 | 同上，第 2～5 步 |
 | 第一次烧录、怕烧坏 | **[FIRST_FLASH.md](FIRST_FLASH.md)** ← 烧不坏的原因、备份回滚、急救 |
 | 换角色 / 换画风 | [CUSTOMIZE_CHARACTER.md](CUSTOMIZE_CHARACTER.md) |
-| 让他说话像夏尔 | [PERSONA_CIEL.md](PERSONA_CIEL.md) ｜ 音色：[VOICE.md](VOICE.md) ｜ 克隆音色（私用）：[VOICE_CLONE.md](VOICE_CLONE.md) ｜ 语录：[QUOTES_CIEL.md](QUOTES_CIEL.md) ｜ 上线前先测：[PERSONA_TEST.md](PERSONA_TEST.md) |
+| 让他说话像夏尔 | [PERSONA_CIEL.md](PERSONA_CIEL.md) ｜ 音色：[VOICE.md](VOICE.md) ｜ 克隆音色（私用）：[VOICE_CLONE.md](VOICE_CLONE.md) ｜ 试听：[VOICE_AUDITION.md](VOICE_AUDITION.md) ｜ 语录：[QUOTES_CIEL.md](QUOTES_CIEL.md) ｜ 上线前先测：[PERSONA_TEST.md](PERSONA_TEST.md) |
 | 自己编译 | 见下方「构建」 |
 
 **只认这一块板**：Waveshare ESP32-S3-Touch-AMOLED-2.16
