@@ -50,6 +50,8 @@ apply_overlay.py                  # 把 overlay 覆盖到上游源码树
 | `self.pet.recall_memory` | 翻记忆卡（最多 20 条，关键词检索） |
 | `self.pet.remember_memory` | 顺手写入记忆卡（不问、不宣布，60 字以内） |
 | `self.pet.forget_memory` | 忘掉指定记忆 |
+| `self.pet.list_memory` | 列出全部记忆卡 |
+| `self.pet.consolidate_memory` | 记忆合并：旧碎片压成一条摘要 |
 
 ## 设计参考
 

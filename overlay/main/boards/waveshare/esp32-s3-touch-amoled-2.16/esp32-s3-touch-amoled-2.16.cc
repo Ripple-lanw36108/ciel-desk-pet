@@ -296,6 +296,48 @@ public:
         return removed;
     }
 
+    // ---- 做梦：把旧碎片压成一条 -----------------------------------------
+    // 保留最近 4 条原始记忆，其余由模型总结成一条摘要替换。
+    int Consolidate(const std::string& summary) {
+        std::string s = ClipUtf8(summary, 60);
+        if (s.empty()) {
+            return -1;
+        }
+        std::lock_guard<std::mutex> lock(mutex_);
+        std::vector<std::string> lines = SplitLines(memories_);
+        if (lines.size() < 8) {
+            return -1;  // 太少，没必要合并
+        }
+        size_t start = lines.size() > 4 ? lines.size() - 4 : 0;
+        time_t now = time(nullptr);
+        long ts = (now > 1700000000) ? (long)now : 0;
+        std::string out = std::to_string(ts) + "|" + s;
+        for (size_t i = start; i < lines.size(); ++i) {
+            out += "\n" + lines[i];
+        }
+        memories_ = out;
+        SaveLocked();
+        return CountMemory();
+    }
+
+    std::string ListAll() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        std::vector<std::string> lines = SplitLines(memories_);
+        if (lines.empty()) {
+            return "（记忆是空的）";
+        }
+        std::string out;
+        for (size_t i = 0; i < lines.size(); ++i) {
+            size_t bar = lines[i].find('|');
+            std::string body = bar == std::string::npos ? lines[i] : lines[i].substr(bar + 1);
+            out += std::to_string(i + 1) + ") " + body;
+            if (i + 1 < lines.size()) {
+                out += "\n";
+            }
+        }
+        return out;
+    }
+
     int CountMemory() {
         size_t n = 0;
         for (char ch : memories_) {
@@ -406,6 +448,8 @@ public:
         out += "\"initiative\":\"" + std::string(Initiative()) + "\",";
         out += "\"tone\":\"" + std::string(Tone()) + "\",";
         out += "\"register\":\"" + std::string(Register()) + "\",";
+        out += "\"memories\":" + std::to_string(CountMemory()) + ",";
+        out += std::string("\"consolidate\":") + (CountMemory() >= 12 ? "true" : "false") + ",";
         out += "\"hint\":\"" + std::string(Hint()) + "\"}";
         return out;
     }
@@ -921,6 +965,27 @@ private:
                     return std::string("记忆是空的，没记成");
                 }
                 return std::string("记住了，现在一共 ") + std::to_string(count) + " 张记忆卡";
+            });
+
+        mcp_server.AddTool("self.pet.list_memory",
+            "列出全部记忆卡（带编号）。合并记忆前先调用它，看清都有什么。",
+            PropertyList(),
+            [this](const PropertyList& properties) {
+                return pet_.ListAll();
+            });
+
+        mcp_server.AddTool("self.pet.consolidate_memory",
+            "做梦：把旧的记忆碎片合并成一条。\n"
+            "**当 get_relation 返回 consolidate=true 时做这件事**：先 list_memory，"
+            "挑出还有用的信息写成一句话（60 字以内），再调用本工具。\n"
+            "设备会保留最近 4 条原始记忆，其余替换成你写的这条；不要编造没发生过的事。",
+            PropertyList({Property("summary", kPropertyTypeString, std::string(""))}),
+            [this](const PropertyList& properties) {
+                int count = pet_.Consolidate(properties["summary"].value<std::string>());
+                if (count < 0) {
+                    return std::string("还不够多，先不用合并");
+                }
+                return std::string("合并完了，现在 ") + std::to_string(count) + " 张记忆卡";
             });
     }
 
