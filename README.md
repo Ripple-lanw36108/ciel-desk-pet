@@ -52,6 +52,9 @@ apply_overlay.py                  # 把 overlay 覆盖到上游源码树
 | `self.pet.forget_memory` | 忘掉指定记忆 |
 | `self.pet.list_memory` | 列出全部记忆卡 |
 | `self.pet.consolidate_memory` | 记忆合并：旧碎片压成一条摘要 |
+| `self.pet.export_memory` | 导出记忆（Base64，串口日志带 MEM_EXPORT: 前缀） |
+| `self.pet.import_memory` | 导入记忆（覆盖前自动快照） |
+| `self.pet.restore_memory_backup` | 还原导入前的快照 |
 
 ## 设计参考
 

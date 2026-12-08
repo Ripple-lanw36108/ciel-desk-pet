@@ -14,6 +14,7 @@
 
 #include <esp_log.h>
 #include <esp_timer.h>
+#include <mbedtls/base64.h>
 #include <esp_lcd_panel_vendor.h>
 #include <driver/i2c_master.h>
 #include <driver/spi_master.h>
@@ -60,6 +61,7 @@ public:
         chats_today_ = settings.GetInt("chat", 0);
         trust_gain_today_ = settings.GetInt("trustd", 0);
         memories_ = settings.GetString("mem", "");
+        memories_backup_ = settings.GetString("membak", "");
         last_interact_ts_ = settings.GetInt("lasti", 0);
         day_ = settings.GetString("day", "");
         Clamp();
@@ -84,6 +86,7 @@ public:
         settings.SetInt("chat", chats_today_);
         settings.SetInt("trustd", trust_gain_today_);
         settings.SetString("mem", memories_);
+        settings.SetString("membak", memories_backup_);
         settings.SetInt("lasti", last_interact_ts_);
         settings.SetString("day", day_);
     }
@@ -338,6 +341,91 @@ public:
         return out;
     }
 
+    // ---- 记忆导出 / 导入 --------------------------------------------------
+    std::string ExportBase64() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (memories_.empty()) {
+            return "";
+        }
+        size_t olen = 0;
+        std::string out(memories_.size() * 2 + 8, 0);
+        if (mbedtls_base64_encode((unsigned char*)out.data(), out.size(), &olen,
+                                  (const unsigned char*)memories_.data(),
+                                  memories_.size()) != 0) {
+            return "";
+        }
+        out.resize(olen);
+        return out;
+    }
+
+    int ImportBase64(const std::string& b64) {
+        if (b64.empty()) {
+            return -1;
+        }
+        std::string raw(b64.size() * 3 / 4 + 8, 0);
+        size_t olen = 0;
+        if (mbedtls_base64_decode((unsigned char*)raw.data(), raw.size(), &olen,
+                                  (const unsigned char*)b64.data(), b64.size()) != 0) {
+            return -1;
+        }
+        raw.resize(olen);
+
+        std::vector<std::string> lines = SplitLines(raw);
+        std::vector<std::string> cleaned;
+        for (const auto& line : lines) {
+            if (line.size() > 200) {
+                continue;
+            }
+            std::string body = line;
+            size_t bar = line.find('|');
+            if (bar != std::string::npos) {
+                bool all_digits = bar > 0;
+                for (size_t i = 0; i < bar; ++i) {
+                    if (!isdigit((unsigned char)line[i])) {
+                        all_digits = false;
+                        break;
+                    }
+                }
+                if (all_digits) {
+                    body = line.substr(bar + 1);
+                } else {
+                    body = line;  // 没有时间戳，整行当内容
+                }
+            }
+            body = ClipUtf8(body, 60);
+            if (body.empty()) {
+                continue;
+            }
+            cleaned.push_back(std::to_string((long)time(nullptr)) + "|" + body);
+        }
+        if (cleaned.empty()) {
+            return -1;
+        }
+        if (cleaned.size() > 20) {
+            cleaned.erase(cleaned.begin(), cleaned.end() - 20);
+        }
+        std::lock_guard<std::mutex> lock(mutex_);
+        memories_backup_ = memories_;
+        std::string out;
+        for (size_t i = 0; i < cleaned.size(); ++i) {
+            if (i) out += "\n";
+            out += cleaned[i];
+        }
+        memories_ = out;
+        SaveLocked();
+        return CountMemory();
+    }
+
+    int RestoreBackup() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (memories_backup_.empty()) {
+            return -1;
+        }
+        memories_ = memories_backup_;
+        SaveLocked();
+        return CountMemory();
+    }
+
     int CountMemory() {
         size_t n = 0;
         for (char ch : memories_) {
@@ -553,6 +641,7 @@ private:
     int32_t chats_today_ = 0;
     int32_t trust_gain_today_ = 0;  // 每天信任最多涨 6
     std::string memories_;   // 每行 "epoch|文本"，最多 20 行
+    std::string memories_backup_;  // 导入前的快照
     int32_t last_interact_ts_ = 0;
     int32_t last_emo_ts_ = 0;
     int32_t aff_carry_ = 0;  // 好感衰减的秒数余量，保证跨多次 tick 也能按整天扣
@@ -986,6 +1075,42 @@ private:
                     return std::string("还不够多，先不用合并");
                 }
                 return std::string("合并完了，现在 ") + std::to_string(count) + " 张记忆卡";
+            });
+
+        mcp_server.AddTool("self.pet.export_memory",
+            "导出全部记忆卡，返回一段 Base64 文本（同时会打印到串口日志，前缀 MEM_EXPORT:）。"
+            "用于备份：换板子、重刷固件前先导出，把这段文本存起来。",
+            PropertyList(),
+            [this](const PropertyList& properties) {
+                std::string b64 = pet_.ExportBase64();
+                if (b64.empty()) {
+                    return std::string("记忆是空的，没什么可导出");
+                }
+                ESP_LOGI(TAG, "MEM_EXPORT:%s", b64.c_str());
+                return std::string("备份如下，请完整保存：\n") + b64;
+            });
+
+        mcp_server.AddTool("self.pet.import_memory",
+            "导入之前导出的 Base64 记忆备份，**会覆盖现有记忆**（旧记忆会自动存一份快照，可用 restore_memory_backup 还原）。"
+            "只在新板子/重刷后使用，使用前先问过用户。",
+            PropertyList({Property("data", kPropertyTypeString, std::string(""))}),
+            [this](const PropertyList& properties) {
+                int count = pet_.ImportBase64(properties["data"].value<std::string>());
+                if (count < 0) {
+                    return std::string("这段备份读不出来，检查是不是复制全了");
+                }
+                return std::string("导入完成，现在 ") + std::to_string(count) + " 张记忆卡";
+            });
+
+        mcp_server.AddTool("self.pet.restore_memory_backup",
+            "把导入前的记忆快照还原回来（误导入时用）。",
+            PropertyList(),
+            [this](const PropertyList& properties) {
+                int count = pet_.RestoreBackup();
+                if (count < 0) {
+                    return std::string("没有可还原的快照");
+                }
+                return std::string("已还原，现在 ") + std::to_string(count) + " 张记忆卡";
             });
     }
 
