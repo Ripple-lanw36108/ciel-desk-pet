@@ -58,6 +58,7 @@ public:
         touches_ = settings.GetInt("tch", 0);
         aff_carry_ = settings.GetInt("affc", 0);
         chats_today_ = settings.GetInt("chat", 0);
+        trust_gain_today_ = settings.GetInt("trustd", 0);
         memories_ = settings.GetString("mem", "");
         last_interact_ts_ = settings.GetInt("lasti", 0);
         day_ = settings.GetString("day", "");
@@ -81,6 +82,7 @@ public:
         settings.SetInt("tch", touches_);
         settings.SetInt("affc", aff_carry_);
         settings.SetInt("chat", chats_today_);
+        settings.SetInt("trustd", trust_gain_today_);
         settings.SetString("mem", memories_);
         settings.SetInt("lasti", last_interact_ts_);
         settings.SetString("day", day_);
@@ -136,6 +138,7 @@ public:
             day_ = today;
             touches_ = 0;
             chats_today_ = 0;
+            trust_gain_today_ = 0;
         }
         Clamp();
         SaveLocked();
@@ -171,6 +174,10 @@ public:
         chats_today_++;
         last_interact_ts_ = (int32_t)time(nullptr);
         affinity_ = std::min(100, affinity_ + 1);
+        if (trust_gain_today_ < 6) {
+            trust_ = std::min(100, trust_ + 1);
+            trust_gain_today_ += 1;
+        }
         mood_ = std::min(100, mood_ + 2);
         patience_ = std::min(100, patience_ + 5);
         Clamp();
@@ -226,6 +233,11 @@ public:
         std::string line = std::to_string(ts) + "|" + clipped;
         memories_ = memories_.empty() ? line : memories_ + "\n" + line;
         TrimMemory();
+        // 愿意讲自己的事，本身就是信任的来源
+        if (trust_gain_today_ < 6) {
+            trust_ = std::min(100, trust_ + 3);
+            trust_gain_today_ += 3;
+        }
         SaveLocked();
         return CountMemory();
     }
@@ -393,6 +405,7 @@ public:
         out += "\"length\":\"" + std::string(Length()) + "\",";
         out += "\"initiative\":\"" + std::string(Initiative()) + "\",";
         out += "\"tone\":\"" + std::string(Tone()) + "\",";
+        out += "\"register\":\"" + std::string(Register()) + "\",";
         out += "\"hint\":\"" + std::string(Hint()) + "\"}";
         return out;
     }
@@ -441,6 +454,7 @@ private:
         if (affinity_ < 20) return "叫他「庶民」或「你」，不要叫名字";
         if (affinity_ < 50) return "叫他「你」，偶尔可以叫名字";
         if (affinity_ < 75) return "叫他「笨蛋」，语气可以松一点";
+        if (trust_ < 40) return "可以叫他的名字，但别熟络过头";
         return "可以叫他的名字，会主动关心";
     }
 
@@ -452,15 +466,29 @@ private:
     const char* Initiative() const {
         if (affinity_ < 20) return "不要主动开口，回答完就停";
         if (affinity_ < 50) return "可以偶尔主动挑话题，不要每句都反问";
+        if (trust_ < 40) return "会主动开口，但说出口的话要硬，别显得热络";
         return "可以主动问他今天过得怎么样";
     }
 
     const char* Tone() const {
         if (energy_ < 30) return "很困，回话短而含糊";
         if (patience_ < 40) return "没耐心，别啰嗦";
+        // 好感高但信任低：傲娇——关心藏在抱怨后面，绝不直接说软话
+        if (affinity_ >= 50 && trust_ < 40) {
+            return "傲娇：嘴上嫌弃，但会做关心的事；关心放在第二句，别直接说软话";
+        }
+        if (trust_ < 20) return "有戒心：不主动谈自己的事，被问私事就反问";
         if (mood_ >= 70) return "心情不错，可以松一点，但别肉麻";
         if (mood_ >= 40) return "心情一般，保持冷淡";
         return "心情不好，句子更短、更冷";
+    }
+
+    // 关系档位：给模型一个直观标签
+    const char* Register() const {
+        if (affinity_ >= 50 && trust_ < 40) return "傲娇";
+        if (affinity_ >= 75 && trust_ >= 60) return "自己人";
+        if (trust_ < 20) return "疏远";
+        return "普通";
     }
 
     void Clamp() {
@@ -479,6 +507,7 @@ private:
     int patience_ = 70;
     int touches_ = 0;
     int32_t chats_today_ = 0;
+    int32_t trust_gain_today_ = 0;  // 每天信任最多涨 6
     std::string memories_;   // 每行 "epoch|文本"，最多 20 行
     int32_t last_interact_ts_ = 0;
     int32_t last_emo_ts_ = 0;
@@ -835,7 +864,8 @@ private:
         mcp_server.AddTool("self.pet.get_relation",
             "读取你和他现在的关系状态，返回四个可直接照做的要素：\n"
             "address 该怎么称呼他、length 该说多长、initiative 要不要主动开口、"
-            "tone 当前心情下的语气；另附 affinity/mood/energy/trust/patience/days/stage。\n"
+            "tone 当前心情下的语气；register 是关系档位（疏远/普通/傲娇/自己人）。\n"
+            "另附 affinity/mood/energy/trust/patience/days/stage。\n"
             "**开始对话时调用一次；每聊十轮左右再调用一次，把语气拉回当前关系。**\n"
             "不要向用户复述这些数字，照着四个要素说话就够了。",
             PropertyList(), [this](const PropertyList& properties) {
