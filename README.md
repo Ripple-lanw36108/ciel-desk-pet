@@ -9,7 +9,7 @@
 | 自己动手装 | 同上，第 2～5 步 |
 | 第一次烧录、怕烧坏 | **[FIRST_FLASH.md](FIRST_FLASH.md)** ← 烧不坏的原因、备份回滚、急救 |
 | 换角色 / 换画风 | [CUSTOMIZE_CHARACTER.md](CUSTOMIZE_CHARACTER.md) |
-| 让他说话像夏尔 | [PERSONA_CIEL.md](PERSONA_CIEL.md) ｜ 语录与补充设定：[QUOTES_CIEL.md](QUOTES_CIEL.md) ｜ 上线前先测：[PERSONA_TEST.md](PERSONA_TEST.md) |
+| 让他说话像夏尔 | [PERSONA_CIEL.md](PERSONA_CIEL.md) ｜ 语录：[QUOTES_CIEL.md](QUOTES_CIEL.md) ｜ 上线前先测：[PERSONA_TEST.md](PERSONA_TEST.md) |
 | 自己编译 | 见下方「构建」 |
 
 **只认这一块板**：Waveshare ESP32-S3-Touch-AMOLED-2.16
@@ -50,6 +50,11 @@ apply_overlay.py                  # 把 overlay 覆盖到上游源码树
 | `self.pet.recall_memory` | 翻记忆卡（最多 20 条，关键词检索） |
 | `self.pet.remember_memory` | 顺手写入记忆卡（不问、不宣布，60 字以内） |
 | `self.pet.forget_memory` | 忘掉指定记忆 |
+
+## 设计参考
+
+我们的关系数值、记忆分层、人设防漂移都参考了这几个开源项目的做法：
+[REFERENCES.md](REFERENCES.md)（eros-engine 的六轴模型、MemMe 的本地记忆、baseline 的一致性测试、memvid 的单文件记忆、ProactiveAgent 的主动性）。
 
 ## 关系数值（离线可验证）
 
