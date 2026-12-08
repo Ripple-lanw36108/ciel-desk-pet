@@ -871,6 +871,8 @@ private:
     CustomBacklight* backlight_;
     esp_io_expander_handle_t io_expander = NULL;
     esp_lcd_touch_handle_t touch_ = nullptr;
+    bool greet_played_ = false;
+    int64_t boot_us_ = 0;
     PowerSaveTimer* power_save_timer_;
     PetStateStore pet_;
 
@@ -934,6 +936,19 @@ private:
         std::string panel = pet_.PanelText();
         display->ShowNotification(panel, 5000);
         ESP_LOGI(TAG, "relation panel: %s", panel.c_str());
+    }
+
+    // 开机那句（只播一次，等欢迎语放完再播，避免重叠）
+    void MaybeGreet(int64_t now_us) {
+        if (greet_played_ || boot_us_ == 0) {
+            return;
+        }
+        if (now_us - boot_us_ < 8 * 1000000LL) {
+            return;  // 等上游的欢迎音放完
+        }
+        greet_played_ = true;
+        Application::GetInstance().PlaySound(Lang::Sounds::OGG_CIEL_GREET);
+        ESP_LOGI(TAG, "greet line played");
     }
 
     // 条件式主动开口：只在该开口时弹提示 + 出声，每天最多一次
@@ -1207,6 +1222,7 @@ public:
         g_pet = &pet_;
         StartTouchTask();
         RefreshIdleExpression();
+        boot_us_ = esp_timer_get_time();
         MaybeNudge();
     }
 
@@ -1226,6 +1242,9 @@ public:
                 self->OnConversationEnd();
             }
             prev_state = state;
+
+            // 开机那句：等系统稳定、欢迎音放完后播一次
+            self->MaybeGreet(esp_timer_get_time());
 
             // 开始聆听：换成"在听"的表情，让对方知道你在听
             if (state == kDeviceStateListening && prev_state != kDeviceStateListening) {
