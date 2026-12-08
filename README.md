@@ -56,6 +56,21 @@ apply_overlay.py                  # 把 overlay 覆盖到上游源码树
 | `self.pet.import_memory` | 导入记忆（覆盖前自动快照） |
 | `self.pet.restore_memory_backup` | 还原导入前的快照 |
 
+## 语音（唤醒 / 打断 / 音量 / 音色）
+
+| 能力 | 默认 | 怎么改 |
+| --- | --- | --- |
+| **唤醒词** | 「你好，小智」 | Actions 手动触发时选 `hiesp` 或 `disabled` |
+| **打断（回声消除）** | 关 | 手动触发时 `aec_mode: device`，开启后可以在他说话时直接打断；代价是可能影响音质 |
+| **音量** | 70 | 直接说「大声点 / 小声点」，模型会调 `self.audio_speaker.set_volume` |
+| **监听表情** | 有 | 开始听你说话时，屏幕会切成"在听"的表情 |
+| **音色** | 平台默认 | 在 xiaozhi.me 里选**少年音 / 清冷少年**，语速调慢一档 |
+
+> 想要真正接近坂本真绫的音色，得自建 TTS（Fish Audio / GPT-SoVITS 声音克隆）——
+> 官方平台只能从它提供的音色里挑。
+
+手动构建：仓库 Actions → Build Ciel Firmware → Run workflow，勾选参数即可。
+
 ## 主动开口（条件式）
 
 他不会没话找话，只在三种时候主动弹提示 + 出声（每天最多一次）：

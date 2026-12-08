@@ -5,6 +5,17 @@ name: Build Ciel Firmware
 
 on:
   workflow_dispatch:
+    inputs:
+      aec_mode:
+        description: "回声消除（开=可以打断他说话，但可能影响音质）"
+        type: choice
+        options: ["off", "device"]
+        default: "off"
+      wake_word:
+        description: "唤醒词模型（默认 你好小智）"
+        type: choice
+        options: ["nihaoxiaozhi", "hiesp", "disabled"]
+        default: "nihaoxiaozhi"
   push:
     branches: [main]
     paths:
@@ -52,10 +63,21 @@ jobs:
       - name: Build firmware
         working-directory: upstream
         shell: bash
+        env:
+          AEC_MODE: ${{ inputs.aec_mode }}
+          WAKE_WORD: ${{ inputs.wake_word }}
         run: |
           source "$IDF_PATH/export.sh"
           idf.py --version
-          python scripts/build.py "$BOARD" --name "$VARIANT"
+          EXTRA=()
+          if [[ -n "${AEC_MODE:-}" && "$AEC_MODE" != "off" ]]; then
+            EXTRA+=(--build-options-json "{\"aec_mode\":\"$AEC_MODE\"}")
+          fi
+          if [[ -n "${WAKE_WORD:-}" ]]; then
+            EXTRA+=(--wake-word "$WAKE_WORD")
+          fi
+          python scripts/build.py "$BOARD" --name "$VARIANT" "${EXTRA[@]}"
+          echo "built with: ${EXTRA[*]:-defaults}"
           ls -lh build/merged-binary.bin
 
       - name: Verify character pack made it into the image

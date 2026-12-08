@@ -1225,6 +1225,15 @@ public:
             }
             prev_state = state;
 
+            // 开始聆听：换成"在听"的表情，让对方知道你在听
+            if (state == kDeviceStateListening && prev_state != kDeviceStateListening) {
+                g_internal_emotion = true;
+                if (auto display = self->GetDisplay()) {
+                    display->SetEmotion("thinking");
+                }
+                g_internal_emotion = false;
+            }
+
             // 待机时每分钟按数值刷新一次表情（说话/聆听期间不打扰）
             int64_t now_us = esp_timer_get_time();
             if (state == kDeviceStateIdle && now_us - last_idle_refresh > 60000000LL) {
