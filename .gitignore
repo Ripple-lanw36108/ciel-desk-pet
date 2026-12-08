@@ -5,3 +5,7 @@ upstream/
 audition/
 *.mp3
 *.wav
+voice/
+*.pth
+*.ckpt
+*.onnx
