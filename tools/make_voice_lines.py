@@ -25,7 +25,7 @@ TARGETS = {
     "pet": "ciel_pet.ogg",
     "nudge": "ciel_nudge.ogg",
 }
-DEST = os.path.join("repo", "overlay", "main", "assets", "locales", "zh-CN")
+DEST = os.path.join("repo", "overlay", "main", "assets", "common")
 
 
 def find_input(src: str, key: str) -> str | None:

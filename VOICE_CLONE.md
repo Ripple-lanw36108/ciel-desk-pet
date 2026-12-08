@@ -103,7 +103,7 @@ TTS:
 ```
 你在自己电脑上，用克隆音色合成 3 句
    ↓ 转成 24 kHz 单声道 ogg
-   ↓ 放进 overlay/main/assets/locales/zh-CN/
+   ↓ 放进 overlay/main/assets/common/（所有语言共用）
    ↓ 推上去，CI 重编固件
 朋友烧录后：摸头时听到的是"他"的声音，普通对话仍是云端音色
 ```
