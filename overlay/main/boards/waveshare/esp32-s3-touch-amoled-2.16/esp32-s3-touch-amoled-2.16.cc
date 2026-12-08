@@ -22,6 +22,7 @@
 #include "freertos/task.h"
 #include "esp_io_expander_tca9554.h"
 #include "settings.h"
+#include "assets/lang_config.h"
 
 #include <algorithm>
 #include <cmath>
@@ -942,6 +943,7 @@ private:
             return;
         }
         pet_.MarkNudged(text);
+        Application::GetInstance().PlaySound(Lang::Sounds::OGG_CIEL_NUDGE);
         Application::GetInstance().Alert("", text.c_str(), pet_.NudgeEmotion(), "popup");
         ESP_LOGI(TAG, "nudge: %s", text.c_str());
     }
@@ -1267,6 +1269,10 @@ public:
 
     void OnTap() {
         int gain = pet_.TouchHead();
+        // 只在空闲时播签名台词，避免打断正在进行的语音
+        if (Application::GetInstance().GetDeviceState() == kDeviceStateIdle) {
+            Application::GetInstance().PlaySound(Lang::Sounds::OGG_CIEL_PET);
+        }
         auto display = GetDisplay();
         g_internal_emotion = true;
         if (display != nullptr && !display->SetEmotion("happy")) {
