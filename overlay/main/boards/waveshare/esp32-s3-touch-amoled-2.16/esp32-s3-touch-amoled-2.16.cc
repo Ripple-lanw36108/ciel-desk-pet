@@ -485,6 +485,17 @@ public:
         return last_nudge_text_;
     }
 
+    // 摸头时的表情：按次数在冷淡/恼火/别扭之间选，绝不笑
+    const char* TouchEmotion() {
+        static const char* early[] = {"cool", "embarrassed", "angry"};
+        static const char* late[] = {"angry", "cool"};
+        int idx = touches_ % 3;
+        if (touches_ <= 2) {
+            return early[idx];
+        }
+        return late[touches_ % 2];
+    }
+
     int CountMemory() {
         size_t n = 0;
         for (char ch : memories_) {
@@ -1102,7 +1113,9 @@ private:
             PropertyList(), [this](const PropertyList& properties) {
                 int gain = pet_.TouchHead();
                 auto display = GetDisplay();
-                if (display != nullptr && !display->SetEmotion("happy")) {
+                // 高冷人设：被摸头只会冷淡/恼火/别扭，不会笑
+                const char* tap_emo = pet_.TouchEmotion();
+                if (display != nullptr && !display->SetEmotion(tap_emo)) {
                     display->SetEmotion("neutral");
                 }
                 return std::string("好感+") + std::to_string(gain) +
@@ -1294,8 +1307,9 @@ public:
         }
         auto display = GetDisplay();
         g_internal_emotion = true;
-        if (display != nullptr && !display->SetEmotion("happy")) {
-            display->SetEmotion("neutral");
+        // 高冷人设：被摸头只会冷淡/恼火/别扭，不会笑
+        if (display == nullptr || !display->SetEmotion(pet_.TouchEmotion())) {
+            if (display != nullptr) display->SetEmotion("neutral");
         }
         g_internal_emotion = false;
         ESP_LOGI(TAG, "pet tap: affinity+%d -> %d", gain, pet_.affinity());

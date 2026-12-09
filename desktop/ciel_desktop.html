@@ -96,6 +96,20 @@
 </div>
 
 <script>
+
+/* ============ 持久化（刷新不丢） ============ */
+function saveState() {
+  try { localStorage.setItem("ciel_state", JSON.stringify(S)); } catch (e) {}
+}
+function loadState() {
+  try {
+    const raw = localStorage.getItem("ciel_state");
+    if (!raw) return null;
+    const obj = JSON.parse(raw);
+    return Object.assign(fresh(), obj);
+  } catch (e) { return null; }
+}
+
 /* ============ 状态（与固件 PetStateStore 同构） ============ */
 const EMO = "../overlay/main/assets/character/emoji/";
 const DAY = 86400;
@@ -171,10 +185,7 @@ function petHead(){
   S.ener = Math.max(0, S.ener - 1);
   S.taps++;
   setEmo("happy");
-  const lines = S.taps <= 2
-    ? ["……别乱摸。", "手拿开。", "你当我是猫？"]
-    : ["……够了。", "再摸我要叫人了。", "……随你。"];
-  sayLine(lines[Math.floor(Math.random()*lines.length)]);
+  sayLine(tapLine());
   render();
 }
 function noteChat(){
@@ -199,45 +210,132 @@ function recall(kw){
   return hit.slice(-5);
 }
 
-/* ============ 本地“大脑”：规则式回复（不联网） ============ */
-function reply(text){
-  const t = text.trim();
-  const name = (t.match(/我叫([\u4e00-\u9fa5A-Za-z]{1,6})/) || [])[1];
-  const likes = (t.match(/我喜欢(.{1,10})/) || [])[1];
-  const asksMemory = /记得|还记得|我叫什么/.test(t);
+/* ============ 本地“大脑” v2：修 bug + 防重复 + 问句识别 ============ */
+let lastReply = "";
+let lastTapLine = "";
 
-  // 记忆相关
-  if (name) { remember(`他叫${name}`); sayLine(`${name}。……知道了。`); return; }
-  if (likes) { remember(`他喜欢${likes}`); sayLine(`喜欢${likes}？……记下了。`); return; }
-  if (asksMemory) {
-    const hits = recall("叫").concat(recall("喜欢"));
-    if (hits.length) { sayLine(`${hits[0].replace("他叫","").replace("他喜欢","").replace(/^他/,"")}……我记得。`); }
-    else { sayLine("没印象。"); }
+function pick(arr) {
+  const pool = arr.filter(x => x !== lastReply);
+  const x = (pool.length ? pool : arr)[Math.floor(Math.random() * (pool.length ? pool.length : arr.length))];
+  lastReply = x;
+  return x;
+}
+
+const QUESTIONS = /[?？]|吗|呢|什么|怎么|为什么|多少|哪/;
+const BAD_NAME = /^(什么|啥|谁|哪|几|什么名字|啥名)$/;
+
+function reply(text) {
+  const t = text.trim().replace(/\s+/g, " ");
+
+  /* ---- 先判「问」：必须在自我介绍之前 ---- */
+  // 问记不记得 / 我叫什么
+  if (/(我叫什么|我叫啥|我叫谁|记得我|还记得我|知道我叫)/.test(t)) {
+    const hits = recall("叫");
+    if (hits.length) {
+      const name = hits[hits.length - 1].replace(/^他叫/, "").replace(/，.*$/, "");
+      sayLine(`${name}。……你以为我会忘？`);
+    } else {
+      sayLine("没印象。……你也没认真告诉过我吧。");
+    }
     return;
   }
 
-  // 情绪 / 场景
-  if (/累|加班|困/.test(t)) { sayLine(S.trust > 40 ? "谁让你把自己弄成这样。坐下。" : "那你就去睡。"); return; }
-  if (/可爱|好看|帅/.test(t)) { sayLine("可爱？我是凡多姆海威的当家。"); return; }
-  if (/喜欢你|爱我/.test(t)) { sayLine("无聊透顶。"); return; }
-  if (/啵酱/.test(t)) { sayLine(S.aff > 50 ? "不许这么叫。……随你。" : "不许这么叫。"); return; }
-  if (/蛋糕|布丁|甜/.test(t)) { sayLine("……布丁还有吗。随便问问。"); return; }
-  if (/辣|芥末/.test(t)) { sayLine("别拿那个过来。放远点。"); return; }
-  if (/猫/.test(t)) { sayLine("不行。……阿嚏。"); return; }
-  if (/棋/.test(t)) { sayLine("棋盘摆好了。你执白。"); return; }
-  if (/你是谁|名字/.test(t)) { sayLine("夏尔·凡多姆海威。记好。"); return; }
-  if (/谢谢/.test(t)) { sayLine("……用不着。"); return; }
-  if (/晚安|再见/.test(t)) { sayLine("……别死在外面。"); return; }
+  /* ---- 自我介绍：只认“我叫/我是 + 非疑问词” ---- */
+  const m = t.match(/(?:我叫|我是)\s*([\u4e00-\u9fa5A-Za-z]{1,8})/);
+  if (m) {
+    const name = m[1].replace(/[啊呀吧呢的]$/, "");
+    if (!BAD_NAME.test(name) && !QUESTIONS.test(name) && name.length >= 2) {
+      remember(`他叫${name}`);
+      sayLine(pick([`${name}。……知道了。`, `${name}是吧。记下了。`, `嗯，${name}。`]));
+      return;
+    }
+  }
 
-  // 兜底：按阶段换说法
-  const s = stage();
-  const pool = {
-    "陌生": ["……说完了？", "然后呢。", "这种事也来烦我。"],
-    "眼熟": ["……说下去。", "你倒是会挑话题。", "我听着。"],
+  /* ---- 喜好 ---- */
+  const like = t.match(/我喜欢(.{1,10})/);
+  if (like) {
+    const thing = like[1].replace(/[。！？,，]$/, "");
+    remember(`他喜欢${thing}`);
+    sayLine(pick([`喜欢${thing}？……记下了。`, `${thing}。品味还行。`]));
+    return;
+  }
+
+  /* ---- 固定意图 ---- */
+  if (/你是谁|你叫什么|你名字/.test(t)) { sayLine(pick(["夏尔·凡多姆海威。记好。", "凡多姆海威的当家。名字只报一次。"])); return; }
+  if (/喜欢你|爱你|做我|嫁给我/.test(t)) { sayLine("无聊透顶。"); return; }
+
+  if (/可爱|好看|帅|厉害|优秀/.test(t)) {
+    sayLine(pick([
+      "可爱？这种词用在我身上，你是第一个。",
+      "……莫名其妙。少说这种话。",
+      "我是当家，不是给人夸的摆设。"
+    ]));
+    return;
+  }
+
+  if (/累|加班|熬夜|困死/.test(t)) {
+    sayLine(pick([
+      "谁让你把自己弄成这样。坐下。",
+      "这个点还在耗着，活该。……去睡。",
+      "把手里的事放下。现在。"
+    ]));
+    return;
+  }
+
+  if (/啵酱/.test(t)) {
+    sayLine(S.aff > 50 ? "不许这么叫。……随你。" : "不许这么叫。");
+    return;
+  }
+
+  if (/蛋糕|布丁|甜|巧克力|红茶/.test(t)) {
+    sayLine(pick(["……布丁还有吗。随便问问。", "红茶的话，倒一杯。", "谁跟你说我喜欢甜的。"]));
+    return;
+  }
+
+  if (/辣|芥末|山葵/.test(t)) { sayLine(pick(["别拿那个过来。放远点。", "……我拒绝。"])); return; }
+  if (/猫/.test(t)) { sayLine("不行。……阿嚏。"); return; }
+  if (/棋|chess/i.test(t)) { sayLine(pick(["棋盘摆好了。你执白。", "你会走几步？"])); return; }
+
+  if (/谢谢|多谢/.test(t)) { sayLine(pick(["……用不着。", "记着就行。"])); return; }
+  if (/晚安|再见|拜拜/.test(t)) { sayLine(pick(["……别死在外面。", "灯自己关。"])); return; }
+
+  if (/笨蛋|蠢|傻|废/.test(t)) {
+    sayLine(S.aff > 50 ? "……你也就敢这么跟我说话。" : "庶民就是庶民。");
+    return;
+  }
+
+  /* ---- 问句兜底：别用陈述兜底 ---- */
+  if (QUESTIONS.test(t)) {
+    sayLine(pick([
+      "问这么多做什么。",
+      "自己想。",
+      "……这也要我说？",
+      "你先说你的判断。"
+    ]));
+    return;
+  }
+
+  /* ---- 陈述兜底：按阶段，且不重复 ---- */
+  const pools = {
+    "陌生": ["……说完了？", "然后呢。", "这种事也来烦我。", "嗯。"],
+    "眼熟": ["……说下去。", "你倒是会挑话说。", "我听着。"],
     "熟络": ["笨蛋。", "……嗯。", "这局有点意思。"],
     "自己人": ["知道了。", "……我在听。", "别说得太肉麻。"]
-  }[s];
-  sayLine(pool[Math.floor(Math.random()*pool.length)]);
+  };
+  sayLine(pick(pools[stage()]));
+}
+
+/* 摸头台词：按次数分档 + 防重复 */
+function tapLine() {
+  const n = S.taps;
+  let pool;
+  if (n <= 2) pool = ["……别乱摸。", "手拿开。", "你当我是猫？"];
+  else if (n <= 5) pool = ["……够了。", "再摸我要叫人了。", "有完没完。"];
+  else pool = ["摸够了没有。", "……手。", "再摸就咬你。"];
+  const cand = pool.filter(x => x !== lastTapLine);
+  const line = (cand.length ? cand : pool)[Math.floor(Math.random() * (cand.length ? cand.length : pool.length))];
+  lastTapLine = line;
+  return line;
 }
 
 /* ============ 渲染 ============ */
@@ -275,6 +373,7 @@ function render(){
   $("d-chats").textContent = S.chats;
   $("d-trustgain").textContent = S.trustGain;
   $("d-memcount").textContent = S.memories.length;
+  saveState();
   $("d-mem").innerHTML = S.memories.length
     ? S.memories.map((m,i)=>`<div>${i+1}) ${m}</div>`).join("")
     : "（空）";
@@ -308,11 +407,12 @@ function send(){
 }
 $("hour").onclick = () => { S.lastInteract -= 3600; render(); setEmo(idleEmo()); };
 $("day").onclick  = () => { S.lastInteract -= DAY;  render(); setEmo(idleEmo()); };
-$("reset").onclick = () => { S = fresh(); S.firstSeen = now(); setEmo("neutral"); sayLine("……你倒是先开口了。坐吧。"); render(); };
+$("reset").onclick = () => { try { localStorage.removeItem("ciel_state"); } catch (e) {}
+  S = fresh(); S.firstSeen = now(); setEmo("neutral"); sayLine("……你倒是先开口了。坐吧。"); render(); };
 
 /* ============ 启动 ============ */
-S = fresh();
-S.firstSeen = now();
+S = loadState() || fresh();
+S.firstSeen = S.firstSeen || now();
 setEmo("neutral");
 render();
 setInterval(() => { render(); if (!document.hidden) setEmo(idleEmo()); }, 15000);
