@@ -1,0 +1,322 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>啵酱桌宠 · 桌面原型</title>
+<style>
+  :root { --bg:#0b0d12; --panel:#141821; --line:#2a3040; --text:#e8eaf2; --dim:#8b93a8; --accent:#7c8cf0; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#06070a; color:var(--text); font-family:"Microsoft YaHei",system-ui,sans-serif;
+         display:flex; gap:28px; justify-content:center; align-items:flex-start; padding:28px; min-height:100vh; }
+  .stage { display:flex; flex-direction:column; align-items:center; gap:14px; }
+  /* 设备 */
+  .device { position:relative; width:480px; height:480px; border-radius:64px; background:radial-gradient(120% 120% at 50% 0%,#11141c 0%,#090a0f 70%);
+            border:10px solid #1b1f2a; box-shadow:0 24px 60px rgba(0,0,0,.6), inset 0 0 60px rgba(0,0,0,.6); overflow:hidden; cursor:pointer;
+            user-select:none; }
+  .device::after { content:""; position:absolute; inset:0; border-radius:54px; box-shadow:inset 0 0 40px rgba(0,0,0,.8); pointer-events:none; }
+  .statusbar { position:absolute; top:18px; left:0; right:0; display:flex; justify-content:space-between; padding:0 54px; font-size:13px; color:#6f7890; }
+  .battery { color:#7bd88f; }
+  #char { position:absolute; left:50%; top:44px; transform:translateX(-50%); width:360px; height:360px; image-rendering:auto; }
+  .bubble { position:absolute; left:24px; right:24px; bottom:22px; min-height:78px; border-radius:18px; background:rgba(16,19,26,.88);
+            border:1px solid #2a3142; padding:14px 18px; font-size:17px; line-height:1.5; color:#dfe3ee; }
+  .bubble .who { color:#7c8cf0; font-size:12px; margin-bottom:4px; letter-spacing:.5px; }
+  /* 关系面板 */
+  .panel { position:absolute; inset:0; background:rgba(6,7,10,.82); backdrop-filter:blur(2px); display:none; flex-direction:column;
+           justify-content:center; padding:40px 54px; gap:10px; }
+  .panel.show { display:flex; }
+  .panel h3 { margin:0 0 6px; font-size:18px; color:#cfd6e8; font-weight:600; }
+  .row { display:flex; justify-content:space-between; font-size:14px; color:#aab2c6; }
+  .bar { height:6px; border-radius:3px; background:#232938; overflow:hidden; margin:2px 0 8px; }
+  .bar i { display:block; height:100%; background:linear-gradient(90deg,#5b6bd8,#8ea0ff); }
+  /* 控制区 */
+  .controls { width:480px; display:flex; flex-direction:column; gap:10px; }
+  .inputrow { display:flex; gap:8px; }
+  input[type=text] { flex:1; background:#12151d; border:1px solid #262c3b; color:var(--text); border-radius:10px; padding:10px 12px; font-size:14px; }
+  button { background:#1d2230; border:1px solid #2c3446; color:#cfd6e8; border-radius:10px; padding:9px 12px; cursor:pointer; font-size:13px; }
+  button:hover { background:#242b3c; }
+  button.primary { background:#3a49a8; border-color:#4c5cc4; }
+  .hint { font-size:12px; color:#6f7890; }
+  /* 调试栏 */
+  .debug { width:330px; background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:16px 18px; font-size:13px; }
+  .debug h3 { margin:0 0 10px; font-size:14px; color:#cfd6e8; }
+  .kv { display:flex; justify-content:space-between; padding:3px 0; color:#9aa3b8; }
+  .kv b { color:#e8eaf2; font-weight:500; }
+  .mem { margin-top:10px; border-top:1px solid var(--line); padding-top:10px; }
+  .mem div { color:#8f98ad; font-size:12px; padding:2px 0; }
+  .stage-tag { display:inline-block; padding:2px 8px; border-radius:999px; background:#232c44; color:#9fb0ff; font-size:12px; }
+</style>
+</head>
+<body>
+
+<div class="stage">
+  <div class="device" id="device">
+    <div class="statusbar"><span>Wi-Fi</span><span class="battery" id="bat">84%</span></div>
+    <img id="char" src="../overlay/main/assets/character/emoji/neutral.png" alt="pet">
+    <div class="bubble"><div class="who">啵酱</div><div id="line">……你倒是先开口了。坐吧。</div></div>
+    <div class="panel" id="panel">
+      <h3>关系</h3>
+      <div class="row"><span>好感</span><span id="p-aff">30</span></div><div class="bar"><i id="b-aff" style="width:30%"></i></div>
+      <div class="row"><span>信任</span><span id="p-trust">10</span></div><div class="bar"><i id="b-trust" style="width:10%"></i></div>
+      <div class="row"><span>心情</span><span id="p-mood">50</span></div><div class="bar"><i id="b-mood" style="width:50%"></i></div>
+      <div class="row"><span>精力</span><span id="p-ener">85</span></div><div class="bar"><i id="b-ener" style="width:85%"></i></div>
+      <div class="row"><span>耐心</span><span id="p-pat">70</span></div><div class="bar"><i id="b-pat" style="width:70%"></i></div>
+      <div class="row" style="margin-top:8px"><span>阶段</span><span class="stage-tag" id="p-stage">陌生</span></div>
+      <div class="row"><span>认识</span><span id="p-days">1 天</span></div>
+      <div class="hint" style="margin-top:10px">点屏幕 = 摸头 · 长按屏幕 = 这个面板</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="inputrow">
+      <input type="text" id="say" placeholder="对他说点什么，回车发送…">
+      <button class="primary" id="send">说</button>
+    </div>
+    <div class="inputrow">
+      <button id="tap">摸头</button>
+      <button id="panelBtn">看关系</button>
+      <button id="hour">快进 1 小时</button>
+      <button id="day">快进 1 天</button>
+      <button id="reset">重置</button>
+    </div>
+    <div class="hint">桌面原型：数值、衰减、记忆、表情都与固件同一套逻辑；说话是本地规则（不联网）。</div>
+  </div>
+</div>
+
+<div class="debug">
+  <h3>调试 / 当前状态</h3>
+  <div class="kv"><span>register</span><b id="d-reg">疏远</b></div>
+  <div class="kv"><span>address</span><b id="d-addr">—</b></div>
+  <div class="kv"><span>length</span><b id="d-len">—</b></div>
+  <div class="kv"><span>initiative</span><b id="d-init">—</b></div>
+  <div class="kv"><span>tone</span><b id="d-tone">—</b></div>
+  <div class="kv"><span>今天摸头</span><b id="d-taps">0</b></div>
+  <div class="kv"><span>今天对话</span><b id="d-chats">0</b></div>
+  <div class="kv"><span>信任今日</span><b id="d-trustgain">0</b></div>
+  <div class="mem"><h3 style="margin:0 0 6px">记忆卡 <span id="d-memcount" style="color:#7c8cf0">0</span></h3><div id="d-mem">（空）</div></div>
+</div>
+
+<script>
+/* ============ 状态（与固件 PetStateStore 同构） ============ */
+const EMO = "../overlay/main/assets/character/emoji/";
+const DAY = 86400;
+let S;
+
+function fresh() {
+  return { aff:30, mood:50, ener:85, trust:10, pat:70,
+           taps:0, chats:0, trustGain:0, affCarry:0,
+           day: todayKey(), lastInteract: now(), memories:[], emo:"neutral",
+           greetPlayed:false };
+}
+function now(){ return Math.floor(Date.now()/1000); }
+function todayKey(){ return new Date().toISOString().slice(0,10); }
+function clamp(v){ return Math.max(0, Math.min(100, Math.round(v))); }
+
+function stage(){
+  if (S.aff < 20) return "陌生";
+  if (S.aff < 50) return "眼熟";
+  if (S.aff < 75) return "熟络";
+  return "自己人";
+}
+function register(){
+  if (S.aff >= 50 && S.trust < 40) return "傲娇";
+  if (S.aff >= 75 && S.trust >= 60) return "自己人";
+  if (S.trust < 20) return "疏远";
+  return "普通";
+}
+function address(){
+  if (S.aff < 20) return "庶民/你，不叫名字";
+  if (S.aff < 50) return "你，偶尔叫名字";
+  if (S.aff < 75) return S.trust < 40 ? "笨蛋，语气松一点" : "笨蛋";
+  return S.trust < 40 ? "名字，但别太熟" : "名字，主动关心";
+}
+function lengthHint(){ return (S.mood < 30 || S.ener < 30) ? "一两句，别多说" : "一到两句，最多四句"; }
+function initiative(){
+  if (S.aff < 20) return "不主动";
+  if (S.aff < 50) return "偶尔挑话题";
+  return S.trust < 40 ? "会主动，但话要硬" : "可以主动问他";
+}
+function tone(){
+  if (S.ener < 30) return "很困，短而含糊";
+  if (S.pat < 40) return "没耐心";
+  if (S.aff >= 50 && S.trust < 40) return "傲娇：嫌弃但会照顾";
+  if (S.trust < 20) return "有戒心";
+  if (S.mood >= 70) return "心情不错，别肉麻";
+  if (S.mood >= 40) return "冷淡";
+  return "更短更冷";
+}
+
+/* ============ 衰减（惰性结算，同固件） ============ */
+function tick(seconds){
+  if (seconds < 60) return;
+  const hours = seconds / 3600;
+  S.affCarry += seconds;
+  while (S.affCarry >= DAY) { S.aff = Math.max(20, S.aff - 1); S.affCarry -= DAY; }
+  S.mood = clamp(S.mood + (50 - S.mood) * Math.min(1, hours / 6));
+  const h = new Date().getHours();
+  if (h >= 23 || h < 7) S.ener = Math.min(100, S.ener + Math.floor(seconds / 600));
+  else S.ener = Math.max(20, S.ener - Math.floor(seconds / 1800));
+  S.pat = Math.min(100, S.pat + Math.floor(seconds / 3600));
+  const dk = todayKey();
+  if (dk !== S.day) { S.day = dk; S.taps = 0; S.chats = 0; S.trustGain = 0; }
+  S.aff=clamp(S.aff); S.mood=clamp(S.mood); S.ener=clamp(S.ener); S.pat=clamp(S.pat);
+}
+
+/* ============ 互动 ============ */
+function petHead(){
+  tick(now() - S.lastInteract); S.lastInteract = now();
+  const gain = S.taps < 5 ? 1 : 0;
+  S.aff = Math.min(100, S.aff + gain);
+  S.mood = Math.min(100, S.mood + 5);
+  S.pat  = Math.min(100, S.pat + 10);
+  S.ener = Math.max(0, S.ener - 1);
+  S.taps++;
+  setEmo("happy");
+  const lines = S.taps <= 2
+    ? ["……别乱摸。", "手拿开。", "你当我是猫？"]
+    : ["……够了。", "再摸我要叫人了。", "……随你。"];
+  sayLine(lines[Math.floor(Math.random()*lines.length)]);
+  render();
+}
+function noteChat(){
+  tick(now() - S.lastInteract); S.lastInteract = now();
+  S.chats = Math.min(3, S.chats + 1);
+  if (S.chats <= 3) {
+    S.aff = Math.min(100, S.aff + 1);
+    S.mood = Math.min(100, S.mood + 2);
+    S.pat = Math.min(100, S.pat + 5);
+    if (S.trustGain < 6) { S.trust = Math.min(100, S.trust + 1); S.trustGain += 1; }
+  }
+}
+function remember(text){
+  text = text.slice(0, 60);
+  if (S.memories.some(m => m === text)) return;
+  S.memories.push(text);
+  if (S.memories.length > 20) S.memories.shift();
+  if (S.trustGain < 6) { S.trust = Math.min(100, S.trust + 3); S.trustGain += 3; }
+}
+function recall(kw){
+  const hit = S.memories.filter(m => !kw || m.includes(kw));
+  return hit.slice(-5);
+}
+
+/* ============ 本地“大脑”：规则式回复（不联网） ============ */
+function reply(text){
+  const t = text.trim();
+  const name = (t.match(/我叫([\u4e00-\u9fa5A-Za-z]{1,6})/) || [])[1];
+  const likes = (t.match(/我喜欢(.{1,10})/) || [])[1];
+  const asksMemory = /记得|还记得|我叫什么/.test(t);
+
+  // 记忆相关
+  if (name) { remember(`他叫${name}`); sayLine(`${name}。……知道了。`); return; }
+  if (likes) { remember(`他喜欢${likes}`); sayLine(`喜欢${likes}？……记下了。`); return; }
+  if (asksMemory) {
+    const hits = recall("叫").concat(recall("喜欢"));
+    if (hits.length) { sayLine(`${hits[0].replace("他叫","").replace("他喜欢","").replace(/^他/,"")}……我记得。`); }
+    else { sayLine("没印象。"); }
+    return;
+  }
+
+  // 情绪 / 场景
+  if (/累|加班|困/.test(t)) { sayLine(S.trust > 40 ? "谁让你把自己弄成这样。坐下。" : "那你就去睡。"); return; }
+  if (/可爱|好看|帅/.test(t)) { sayLine("可爱？我是凡多姆海威的当家。"); return; }
+  if (/喜欢你|爱我/.test(t)) { sayLine("无聊透顶。"); return; }
+  if (/啵酱/.test(t)) { sayLine(S.aff > 50 ? "不许这么叫。……随你。" : "不许这么叫。"); return; }
+  if (/蛋糕|布丁|甜/.test(t)) { sayLine("……布丁还有吗。随便问问。"); return; }
+  if (/辣|芥末/.test(t)) { sayLine("别拿那个过来。放远点。"); return; }
+  if (/猫/.test(t)) { sayLine("不行。……阿嚏。"); return; }
+  if (/棋/.test(t)) { sayLine("棋盘摆好了。你执白。"); return; }
+  if (/你是谁|名字/.test(t)) { sayLine("夏尔·凡多姆海威。记好。"); return; }
+  if (/谢谢/.test(t)) { sayLine("……用不着。"); return; }
+  if (/晚安|再见/.test(t)) { sayLine("……别死在外面。"); return; }
+
+  // 兜底：按阶段换说法
+  const s = stage();
+  const pool = {
+    "陌生": ["……说完了？", "然后呢。", "这种事也来烦我。"],
+    "眼熟": ["……说下去。", "你倒是会挑话题。", "我听着。"],
+    "熟络": ["笨蛋。", "……嗯。", "这局有点意思。"],
+    "自己人": ["知道了。", "……我在听。", "别说得太肉麻。"]
+  }[s];
+  sayLine(pool[Math.floor(Math.random()*pool.length)]);
+}
+
+/* ============ 渲染 ============ */
+const $ = id => document.getElementById(id);
+function setEmo(name){
+  S.emo = name;
+  $("char").src = EMO + name + ".png";
+  $("char").onerror = () => { $("char").src = EMO + "neutral.png"; };
+}
+function sayLine(text){ $("line").textContent = text; }
+function idleEmo(){
+  const days = Math.floor((now() - S.lastInteract) / DAY);
+  if (days >= 3) return "bored";
+  if (S.ener < 30) return "sleepy";
+  if (S.mood < 30) return "sad";
+  if (S.aff < 20) return "cool";
+  if (S.aff >= 75 && S.mood >= 60) return "loving";
+  return "neutral";
+}
+function render(){
+  tick(now() - S.lastInteract);
+  $("p-aff").textContent = S.aff; $("b-aff").style.width = S.aff + "%";
+  $("p-trust").textContent = S.trust; $("b-trust").style.width = S.trust + "%";
+  $("p-mood").textContent = S.mood; $("b-mood").style.width = S.mood + "%";
+  $("p-ener").textContent = S.ener; $("b-ener").style.width = S.ener + "%";
+  $("p-pat").textContent = S.pat; $("b-pat").style.width = S.pat + "%";
+  $("p-stage").textContent = stage();
+  $("p-days").textContent = Math.max(1, Math.floor((now() - S.firstSeen)/DAY) + 1) + " 天";
+  $("d-reg").textContent = register();
+  $("d-addr").textContent = address();
+  $("d-len").textContent = lengthHint();
+  $("d-init").textContent = initiative();
+  $("d-tone").textContent = tone();
+  $("d-taps").textContent = S.taps;
+  $("d-chats").textContent = S.chats;
+  $("d-trustgain").textContent = S.trustGain;
+  $("d-memcount").textContent = S.memories.length;
+  $("d-mem").innerHTML = S.memories.length
+    ? S.memories.map((m,i)=>`<div>${i+1}) ${m}</div>`).join("")
+    : "（空）";
+}
+
+/* ============ 事件 ============ */
+let pressTimer = null, longPressed = false;
+const device = $("device");
+device.addEventListener("mousedown", () => {
+  longPressed = false;
+  pressTimer = setTimeout(() => { longPressed = true; $("panel").classList.add("show"); }, 600);
+});
+device.addEventListener("mouseup", () => {
+  clearTimeout(pressTimer);
+  if (!longPressed) petHead();
+});
+device.addEventListener("mouseleave", () => clearTimeout(pressTimer));
+$("panel").addEventListener("click", e => { e.stopPropagation(); $("panel").classList.remove("show"); });
+
+$("tap").onclick = petHead;
+$("panelBtn").onclick = () => $("panel").classList.toggle("show");
+$("send").onclick = send;
+$("say").addEventListener("keydown", e => { if (e.key === "Enter") send(); });
+function send(){
+  const v = $("say").value.trim();
+  if (!v) return;
+  $("say").value = "";
+  noteChat();
+  reply(v);
+  render();
+}
+$("hour").onclick = () => { S.lastInteract -= 3600; render(); setEmo(idleEmo()); };
+$("day").onclick  = () => { S.lastInteract -= DAY;  render(); setEmo(idleEmo()); };
+$("reset").onclick = () => { S = fresh(); S.firstSeen = now(); setEmo("neutral"); sayLine("……你倒是先开口了。坐吧。"); render(); };
+
+/* ============ 启动 ============ */
+S = fresh();
+S.firstSeen = now();
+setEmo("neutral");
+render();
+setInterval(() => { render(); if (!document.hidden) setEmo(idleEmo()); }, 15000);
+</script>
+</body>
+</html>
+
