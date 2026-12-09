@@ -79,6 +79,7 @@
       <button id="hour">快进 1 小时</button>
       <button id="day">快进 1 天</button>
       <button id="reset">重置</button>
+      <button id="eventBtn">发生一件事</button>
     </div>
     <div class="settings" id="settings">
       <label>代理地址 <input type="text" id="s-proxy" placeholder="http://127.0.0.1:8765"></label>
@@ -107,6 +108,7 @@
   <div class="kv"><span>今天摸头</span><b id="d-taps">0</b></div>
   <div class="kv"><span>今天对话</span><b id="d-chats">0</b></div>
   <div class="kv"><span>信任今日</span><b id="d-trustgain">0</b></div>
+  <div class="mem"><h3 style="margin:0 0 6px">最近的事 <span id="d-evcount" style="color:#7c8cf0">0</span></h3><div id="d-ev">（无）</div></div>
   <div class="mem"><h3 style="margin:0 0 6px">记忆卡 <span id="d-memcount" style="color:#7c8cf0">0</span></h3><div id="d-mem">（空）</div></div>
 </div>
 
@@ -129,7 +131,7 @@ window.onerror = function (msg, src, line, col) {
 /* ---------- 状态 ---------- */
 function fresh() {
   return { aff:30, mood:50, ener:85, trust:10, pat:70, taps:0, chats:0, trustGain:0, affCarry:0,
-           day:todayKey(), lastInteract:now(), firstSeen:now(), memories:[], emo:"neutral" };
+           day:todayKey(), lastInteract:now(), firstSeen:now(), ticksAt:now(), memories:[], events:[], chains:{}, emo:"neutral" };
 }
 let S = fresh();
 
@@ -193,6 +195,8 @@ function tick(seconds) {
   else S.ener = Math.max(20, S.ener - Math.floor(seconds / 1800));
   S.pat = Math.min(100, S.pat + Math.floor(seconds / 3600));
   if (todayKey() !== S.day) { S.day = todayKey(); S.taps = 0; S.chats = 0; S.trustGain = 0; }
+  S.ticksAt = now();   // 关键：这段时间已经结算过，别重复算
+  if (seconds > 3600) rollWorld(false);
 }
 
 /* ---------- 记忆 ---------- */
@@ -206,6 +210,181 @@ function remember(text) {
 function recall(kw) {
   if (!kw) return S.memories.slice(-5);
   return S.memories.filter(m => m.indexOf(kw) >= 0).slice(-5);
+}
+
+/* ---------- 世界线（有因果的事件链） ---------- */
+// 每条链是一个小剧情：step 0 发生 → 用户提起或时间推移 → 推进到 step 1 → step 2。
+// 取材限定在漫画前期（不涉及双胞胎/真名），避免剧透。
+const CHAINS = {
+  jack: {
+    keys: ["开膛手", "杰克", "伦巴第", "案子", "杀人"],
+    steps: [
+      "伦巴第街又出了一起案子。",
+      "女王来了信，要他去看看现场。",
+      "他从现场回来，外套上有股血味。"
+    ]
+  },
+  red: {
+    keys: ["红夫人", "安洁莉娜", "请柬", "舞会"],
+    steps: [
+      "红夫人寄来了请柬。",
+      "他答应了赴约，但看起来并不情愿。",
+      "赴约回来，他一句话都没说。"
+    ]
+  },
+  indian: {
+    keys: ["印度", "王子", "索玛", "客人"],
+    steps: [
+      "一位印度来的客人住进了宅邸。",
+      "那位客人的随从把走廊弄得一团糟。",
+      "客人缠着他下棋，输了三局还不肯走。"
+    ]
+  },
+  rose: {
+    keys: ["蔷薇", "白蔷薇", "花"],
+    steps: [
+      "有人送来一束白蔷薇。",
+      "卡片上什么都没写。",
+      "他把花插进书房的花瓶，没让人碰。"
+    ]
+  },
+  cat: {
+    keys: ["猫", "猫科"],
+    steps: [
+      "花园里那只猫又来了。",
+      "他打了三个喷嚏，让人把猫抱走。",
+      "猫又蹲在窗台上了。"
+    ]
+  },
+  tea: {
+    keys: ["红茶", "茶", "塞巴斯蒂安"],
+    steps: [
+      "塞巴斯蒂安把红茶煮糊了。",
+      "他换成了咖啡，脸色不太好。",
+      "塞巴斯蒂安重新泡了一壶，他喝了。"
+    ]
+  },
+  chess: {
+    keys: ["棋", "国际象棋", "棋盘"],
+    steps: [
+      "他把棋盘摆好，等了一会儿又收了起来。",
+      "他赢了塞巴斯蒂安一局。",
+      "塞巴斯蒂安要求再来一局，他答应了。"
+    ]
+  },
+  pudding: {
+    keys: ["布丁", "甜", "蛋糕", "厨房"],
+    steps: [
+      "厨房的布丁少了一个。",
+      "是梅琳打碎的，她正跪在地上道歉。",
+      "塞巴斯蒂安重新做了一份，他吃了两口。"
+    ]
+  }
+};
+
+// 氛围事件：不成链，只是生活碎片
+const AMBIENT = [
+  "伦敦下了整天的雨，鞋都湿了。",
+  "读完了半本法语书。",
+  "在书房待了一下午，没人敢进来。",
+  "手指被纸割了一道。",
+  "晚饭只吃了两口。",
+  "今天的报纸上没什么值得看的东西。",
+  "他把怀表上弦，发现快了五分钟。"
+];
+
+const EVENT_MIN_GAP = 8 * 3600;   // 两件事至少隔 8 小时
+const EVENT_CHANCE = 0.35;
+
+function lastEventTs() {
+  const evs = S.events || [];
+  return evs.length ? evs[evs.length - 1].ts : 0;
+}
+
+function pushEvent(text, chain, step) {
+  if (!S.events) S.events = [];
+  S.events.push({ ts: now(), text: text, chain: chain || "", step: step || 0 });
+  if (S.events.length > 20) S.events.shift();
+}
+
+function startChain(id) {
+  if (!S.chains) S.chains = {};
+  const c = CHAINS[id];
+  if (!c) return null;
+  S.chains[id] = 1;
+  const text = c.steps[0];
+  pushEvent(text, id, 0);
+  return text;
+}
+
+function advanceChain(id) {
+  if (!S.chains) S.chains = {};
+  const c = CHAINS[id];
+  const step = S.chains[id] || 0;
+  if (!c || step >= c.steps.length) return null;
+  const text = c.steps[step];
+  S.chains[id] = step + 1;
+  pushEvent(text, id, step);
+  return text;
+}
+
+function chainNameByKeys(text) {
+  const t = String(text || "");
+  for (const id in CHAINS) {
+    const keys = CHAINS[id].keys;
+    for (let i = 0; i < keys.length; i++) {
+      if (t.indexOf(keys[i]) >= 0) return id;
+    }
+  }
+  return "";
+}
+
+function rollWorld(force) {
+  const gap = now() - lastEventTs();
+  if (!force && gap < EVENT_MIN_GAP) return null;
+  if (!force && Math.random() > EVENT_CHANCE) return null;
+
+  if (!S.chains) S.chains = {};
+  // 优先推进已经开始的链（有前情，才有因果感）
+  const active = Object.keys(S.chains).filter(function (id) {
+    return S.chains[id] > 0 && CHAINS[id] && S.chains[id] < CHAINS[id].steps.length;
+  });
+  if (active.length && Math.random() < 0.7) {
+    return advanceChain(active[Math.floor(Math.random() * active.length)]);
+  }
+  // 否则开一条新链
+  const fresh = Object.keys(CHAINS).filter(function (id) { return !S.chains[id]; });
+  if (fresh.length) {
+    return startChain(fresh[Math.floor(Math.random() * fresh.length)]);
+  }
+  // 都走完了，来点氛围
+  const text = AMBIENT[Math.floor(Math.random() * AMBIENT.length)];
+  pushEvent(text, "", 0);
+  return text;
+}
+
+function recentEvents(n) {
+  return (S.events || []).slice(-(n || 5));
+}
+
+function recallEvents(kw) {
+  const evs = S.events || [];
+  if (!kw) return evs.slice(-8);
+  return evs.filter(function (e) { return e.text.indexOf(kw) >= 0; }).slice(-8);
+}
+
+// 用户提起某条链 → 立刻推进（如果有下一步）
+function advanceOnMention(text) {
+  const id = chainNameByKeys(text);
+  if (!id) return null;
+  if (!S.chains || !S.chains[id]) return null;
+  if (S.chains[id] >= CHAINS[id].steps.length) return null;
+  const before = lastEventTs();
+  const pushed = advanceChain(id);
+  if (!pushed) return null;
+  // 同一轮里刚推进的事件，标记给本轮提示
+  if (lastEventTs() > before) LLM.pendingEvent = pushed;
+  return pushed;
 }
 
 /* ---------- 互动 ---------- */
@@ -285,6 +464,17 @@ function pickEmotion(reply, userText) {
   if (S.aff >= 75) return "loving";
   return "neutral";
 }
+function gapHours() {
+  const h = (now() - (S.lastInteract || now())) / 3600;
+  return h < 0 ? 0 : h;
+}
+function gapText(override) {
+  const h = (typeof override === "number") ? override : gapHours();
+  if (h < 1) return "刚刚";
+  if (h < 24) return Math.floor(h) + " 小时前";
+  return Math.floor(h / 24) + " 天前";
+}
+
 function idleEmo() {
   const days = Math.floor((now() - S.lastInteract) / DAY);
   if (days >= 3) return "bored";
@@ -297,7 +487,8 @@ function idleEmo() {
 
 /* ---------- 渲染 ---------- */
 function render() {
-  tick(now() - S.lastInteract);
+  if (!S.ticksAt) S.ticksAt = S.lastInteract || now();
+  tick(now() - S.ticksAt);
   $("p-aff").textContent = S.aff; $("b-aff").style.width = S.aff + "%";
   $("p-trust").textContent = S.trust; $("b-trust").style.width = S.trust + "%";
   $("p-mood").textContent = S.mood; $("b-mood").style.width = S.mood + "%";
@@ -314,6 +505,15 @@ function render() {
   $("d-chats").textContent = S.chats;
   $("d-trustgain").textContent = S.trustGain;
   $("d-memcount").textContent = S.memories.length;
+  if ($("gapLabel")) $("gapLabel").textContent = "上次对话：" + gapText();
+  if ($("d-ev")) {
+    const evs = recentEvents(3).reverse();
+    $("d-evcount").textContent = (S.events || []).length;
+    $("d-ev").innerHTML = evs.length ? evs.map(function (e) {
+      const tag = e.chain ? "[" + e.chain + "]" : "";
+      return "• " + tag + " " + e.text;
+    }).join("<br>") : "（无）";
+  }
   $("d-mem").innerHTML = S.memories.length ? S.memories.map((m, i) => (i + 1) + ") " + m).join("<br>") : "（空）";
   saveState();
 }
@@ -352,8 +552,14 @@ async function loadPersona() {
 function buildSystem() {
   const mem = S.memories.length ? S.memories.map((m, i) => (i + 1) + ". " + m).join("\n") : "（还没有记忆卡）";
   return LLM.persona +
+    "\n\n【时间】距离上次对话：" + gapText(LLM.gap) + "。" +
+    "如果超过 6 小时，第一句要体现「隔了很久」（冷淡的招呼、抱怨、或者先沉默），" +
+    "**不要接着上一次的话题说**；如果超过一天，可以更不客气。" +
     "\n\n【当前关系状态（每轮刷新，不要念数字，用它决定称呼和语气）】\n" + relationJson() +
     "\n\n【记忆卡（关于这个人的事实，可以直接用；没查到的不要编）】\n" + mem +
+    "\n\n【你最近经历的事（有先后顺序，可以主动提，也可以不提；一次最多提一件，别像汇报）】\n" +
+    (recentEvents(5).length ? recentEvents(5).map(e => "- " + e.text).join("\n") : "（最近没什么特别的）") +
+    (LLM.pendingEvent ? "\n【本轮】他刚提到了这件事，你可以顺着说下去：" + LLM.pendingEvent : "") +
     "\n\n【本轮要求】" +
     "1) 被问到事实类问题（我叫什么、我喜欢什么、我做什么工作）就直接答，不必加总结性的态度句。\n" +
     "2) 回答长度随情境变化：有时一个字，有时一句，有时三四句；" +
@@ -366,6 +572,7 @@ const TOOLS = [
   { type:"function", function:{ name:"remember_memory", description:"把对方刚说的关于他自己的事默默记下。", parameters:{ type:"object", properties:{ text:{ type:"string" } }, required:["text"] } } },
   { type:"function", function:{ name:"recall_memory", description:"翻记忆卡。", parameters:{ type:"object", properties:{ query:{ type:"string" } } } } },
   { type:"function", function:{ name:"forget_memory", description:"忘掉某张记忆卡。", parameters:{ type:"object", properties:{ query:{ type:"string" } } } } },
+  { type:"function", function:{ name:"recall_events", description:"翻你自己最近经历的事（世界线）。", parameters:{ type:"object", properties:{ query:{ type:"string" } } } } },
   { type:"function", function:{ name:"set_emotion", description:"切换屏幕表情。可用：neutral happy laughing funny sad crying angry surprised thinking cool relaxed sleepy loving bored.", parameters:{ type:"object", properties:{ emotion:{ type:"string" } }, required:["emotion"] } } }
 ];
 
@@ -388,6 +595,10 @@ function runTool(name, args) {
     S.memories = S.memories.filter(m => m.indexOf(q) < 0);
     render();
     return before === S.memories.length ? "本来就没记着" : "忘了";
+  }
+  if (name === "recall_events") {
+    const evs = recallEvents(String(args.query || ""));
+    return evs.length ? evs.map(function (e) { return "- " + e.text; }).join("\n") : "（没有相关的事）";
   }
   if (name === "set_emotion") {
     const ok = ["neutral","happy","laughing","funny","sad","crying","angry","surprised","thinking","cool","relaxed","sleepy","loving","bored"];
@@ -435,6 +646,7 @@ async function replyLLM(text) {
   LLM.history.push({ role:"assistant", content:final });
   if (LLM.history.length > 40) LLM.history = LLM.history.slice(-40);
   sayLine(final);
+  LLM.pendingEvent = "";
 }
 
 /* ---------- 摸头台词 ---------- */
@@ -540,8 +752,51 @@ $("tap").onclick = function () { petHead(); };
 $("panelBtn").onclick = function () { $("panel").classList.toggle("show"); };
 $("send").onclick = function () { send(); };
 $("say").addEventListener("keydown", function (e) { if (e.key === "Enter") send(); });
-$("hour").onclick = function () { S.lastInteract -= 3600; render(); setEmo(idleEmo()); };
-$("day").onclick = function () { S.lastInteract -= DAY; render(); setEmo(idleEmo()); };
+$("hour").onclick = function () { skipTime(3600); };
+$("day").onclick = function () { skipTime(DAY); };
+
+let lastGapLine = "";
+
+function gapBucket(hours) {
+  if (hours < 2) return 0;
+  if (hours < 6) return 1;
+  if (hours < 24) return 2;
+  if (hours < 72) return 3;
+  return 4;
+}
+
+function skipTime(sec) {
+  const before = gapBucket(gapHours());
+  S.lastInteract -= sec;
+  S.ticksAt -= sec;          // 让这段时间在下次 tick 里真正结算一次
+  (S.events || []).forEach(function (e) { e.ts -= sec; });
+  render();
+  const gap = gapHours();
+  const after = gapBucket(gap);
+
+  // 只有跨过时间档才说话；同一档连点不会重复
+  if (after <= before) {
+    setEmo(idleEmo());
+    return;
+  }
+  const lines = {
+    1: ["……人呢。", "走开了？", "（他抬了下眼）"],
+    2: ["……大半天没见。", "你还知道回来。", "（他把书合上了）"],
+    3: ["……一天多。", "失踪了？", "我以为你不回来了。"],
+    4: ["还知道回来。", "……几天了。你把这儿当旅馆？", "（他没抬头）"]
+  }[after] || ["……"];
+  const pool = lines.filter(x => x !== lastGapLine);
+  const arr = pool.length ? pool : lines;
+  const line = arr[Math.floor(Math.random() * arr.length)];
+  lastGapLine = line;
+  setEmo(after >= 3 ? "bored" : "cool");
+  sayLine(line);
+}
+$("eventBtn").onclick = function () {
+  const ev = rollWorld(true);
+  if (ev) { sayLine("……" + ev.replace(/。$/, "") + "。"); setEmo("cool"); }
+  render();
+};
 $("reset").onclick = function () {
   try { localStorage.removeItem("ciel_state"); } catch (e) {}
   S = fresh();
@@ -580,7 +835,11 @@ async function testProxy() {
 async function send() {
   const v = $("say").value.trim();
   if (!v) return;
+  const gap = gapHours();          // 必须在 noteChat 之前取
   $("say").value = "";
+  if (gap > 2) LLM.history = [];   // 隔了两小时以上，当成新会话
+  LLM.gap = gap;
+  LLM.pendingEvent = advanceOnMention(v) || "";
   noteChat();
   const prev = $("line").textContent;
   sayLine("……");
