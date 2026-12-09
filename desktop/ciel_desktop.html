@@ -1,56 +1,56 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <title>啵酱桌宠 · 桌面原型</title>
 <style>
-  :root { --bg:#0b0d12; --panel:#141821; --line:#2a3040; --text:#e8eaf2; --dim:#8b93a8; --accent:#7c8cf0; }
-  * { box-sizing: border-box; }
+  :root { --panel:#141821; --line:#2a3040; --text:#e8eaf2; --dim:#8b93a8; }
+  * { box-sizing:border-box; }
   body { margin:0; background:#06070a; color:var(--text); font-family:"Microsoft YaHei",system-ui,sans-serif;
-         display:flex; gap:28px; justify-content:center; align-items:flex-start; padding:28px; min-height:100vh; }
-  .stage { display:flex; flex-direction:column; align-items:center; gap:14px; }
-  /* 设备 */
-  .device { position:relative; width:480px; height:480px; border-radius:64px; background:radial-gradient(120% 120% at 50% 0%,#11141c 0%,#090a0f 70%);
-            border:10px solid #1b1f2a; box-shadow:0 24px 60px rgba(0,0,0,.6), inset 0 0 60px rgba(0,0,0,.6); overflow:hidden; cursor:pointer;
-            user-select:none; }
+         display:flex; gap:26px; justify-content:center; align-items:flex-start; padding:26px; min-height:100vh; }
+  .stage { display:flex; flex-direction:column; align-items:center; gap:12px; }
+  .device { position:relative; width:480px; height:480px; border-radius:64px; overflow:hidden; cursor:pointer; user-select:none;
+            background:radial-gradient(120% 120% at 50% 0%,#11141c 0%,#090a0f 70%);
+            border:10px solid #1b1f2a; box-shadow:0 24px 60px rgba(0,0,0,.6), inset 0 0 60px rgba(0,0,0,.6); }
   .device::after { content:""; position:absolute; inset:0; border-radius:54px; box-shadow:inset 0 0 40px rgba(0,0,0,.8); pointer-events:none; }
   .statusbar { position:absolute; top:18px; left:0; right:0; display:flex; justify-content:space-between; padding:0 54px; font-size:13px; color:#6f7890; }
   .battery { color:#7bd88f; }
-  #char { position:absolute; left:50%; top:44px; transform:translateX(-50%); width:360px; height:360px; image-rendering:auto; }
-  .bubble { position:absolute; left:24px; right:24px; bottom:22px; min-height:78px; border-radius:18px; background:rgba(16,19,26,.88);
+  #char { position:absolute; left:50%; top:44px; transform:translateX(-50%); width:360px; height:360px; }
+  .bubble { position:absolute; left:24px; right:24px; bottom:22px; min-height:78px; border-radius:18px; background:rgba(16,19,26,.9);
             border:1px solid #2a3142; padding:14px 18px; font-size:17px; line-height:1.5; color:#dfe3ee; }
   .bubble .who { color:#7c8cf0; font-size:12px; margin-bottom:4px; letter-spacing:.5px; }
-  /* 关系面板 */
-  .panel { position:absolute; inset:0; background:rgba(6,7,10,.82); backdrop-filter:blur(2px); display:none; flex-direction:column;
-           justify-content:center; padding:40px 54px; gap:10px; }
+  .panel { position:absolute; inset:0; background:rgba(6,7,10,.86); display:none; flex-direction:column; justify-content:center; padding:40px 54px; gap:8px; }
   .panel.show { display:flex; }
   .panel h3 { margin:0 0 6px; font-size:18px; color:#cfd6e8; font-weight:600; }
   .row { display:flex; justify-content:space-between; font-size:14px; color:#aab2c6; }
   .bar { height:6px; border-radius:3px; background:#232938; overflow:hidden; margin:2px 0 8px; }
   .bar i { display:block; height:100%; background:linear-gradient(90deg,#5b6bd8,#8ea0ff); }
-  /* 控制区 */
-  .controls { width:480px; display:flex; flex-direction:column; gap:10px; }
+  .controls { width:480px; display:flex; flex-direction:column; gap:8px; }
   .inputrow { display:flex; gap:8px; }
-  input[type=text] { flex:1; background:#12151d; border:1px solid #262c3b; color:var(--text); border-radius:10px; padding:10px 12px; font-size:14px; }
+  input[type=text], input[type=password] { flex:1; background:#12151d; border:1px solid #262c3b; color:var(--text); border-radius:10px; padding:9px 12px; font-size:14px; }
   button { background:#1d2230; border:1px solid #2c3446; color:#cfd6e8; border-radius:10px; padding:9px 12px; cursor:pointer; font-size:13px; }
   button:hover { background:#242b3c; }
   button.primary { background:#3a49a8; border-color:#4c5cc4; }
   .hint { font-size:12px; color:#6f7890; }
-  /* 调试栏 */
+  .settings { display:none; flex-direction:column; gap:8px; background:#12151d; border:1px solid #262c3b; border-radius:12px; padding:12px 14px; }
+  .settings.show { display:flex; }
+  .settings label { font-size:12px; color:#8b93a8; display:flex; gap:8px; align-items:center; }
+  .settings input { flex:1; }
   .debug { width:330px; background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:16px 18px; font-size:13px; }
   .debug h3 { margin:0 0 10px; font-size:14px; color:#cfd6e8; }
-  .kv { display:flex; justify-content:space-between; padding:3px 0; color:#9aa3b8; }
-  .kv b { color:#e8eaf2; font-weight:500; }
+  .kv { display:flex; justify-content:space-between; padding:3px 0; color:#9aa3b8; gap:10px; }
+  .kv b { color:#e8eaf2; font-weight:500; text-align:right; }
   .mem { margin-top:10px; border-top:1px solid var(--line); padding-top:10px; }
   .mem div { color:#8f98ad; font-size:12px; padding:2px 0; }
-  .stage-tag { display:inline-block; padding:2px 8px; border-radius:999px; background:#232c44; color:#9fb0ff; font-size:12px; }
+  .tag { display:inline-block; padding:2px 8px; border-radius:999px; background:#232c44; color:#9fb0ff; font-size:12px; }
+  #err { display:none; width:480px; background:#3a1d1d; border:1px solid #7a3030; color:#ffb4b4; border-radius:10px; padding:10px 12px; font-size:12px; white-space:pre-wrap; }
 </style>
 </head>
 <body>
 
 <div class="stage">
   <div class="device" id="device">
-    <div class="statusbar"><span>Wi-Fi</span><span class="battery" id="bat">84%</span></div>
+    <div class="statusbar"><span>Wi-Fi</span><span class="battery">84%</span></div>
     <img id="char" src="../overlay/main/assets/character/emoji/neutral.png" alt="pet">
     <div class="bubble"><div class="who">啵酱</div><div id="line">……你倒是先开口了。坐吧。</div></div>
     <div class="panel" id="panel">
@@ -60,11 +60,13 @@
       <div class="row"><span>心情</span><span id="p-mood">50</span></div><div class="bar"><i id="b-mood" style="width:50%"></i></div>
       <div class="row"><span>精力</span><span id="p-ener">85</span></div><div class="bar"><i id="b-ener" style="width:85%"></i></div>
       <div class="row"><span>耐心</span><span id="p-pat">70</span></div><div class="bar"><i id="b-pat" style="width:70%"></i></div>
-      <div class="row" style="margin-top:8px"><span>阶段</span><span class="stage-tag" id="p-stage">陌生</span></div>
+      <div class="row" style="margin-top:8px"><span>阶段</span><span class="tag" id="p-stage">陌生</span></div>
       <div class="row"><span>认识</span><span id="p-days">1 天</span></div>
-      <div class="hint" style="margin-top:10px">点屏幕 = 摸头 · 长按屏幕 = 这个面板</div>
+      <div class="hint" style="margin-top:10px">点屏幕 = 摸头 · 长按 = 这个面板</div>
     </div>
   </div>
+
+  <div id="err"></div>
 
   <div class="controls">
     <div class="inputrow">
@@ -78,7 +80,20 @@
       <button id="day">快进 1 天</button>
       <button id="reset">重置</button>
     </div>
-    <div class="hint">桌面原型：数值、衰减、记忆、表情都与固件同一套逻辑；说话是本地规则（不联网）。</div>
+    <div class="settings" id="settings">
+      <label>代理地址 <input type="text" id="s-proxy" placeholder="http://127.0.0.1:8765"></label>
+      <label>API Key  <input type="password" id="s-key" placeholder="sk-..."></label>
+      <label>模型     <input type="text" id="s-model" placeholder="deepseek-chat"></label>
+      <div class="inputrow">
+        <button class="primary" id="s-save">保存并启用</button>
+        <button id="s-test">测试代理</button>
+      </div>
+      <div class="hint" id="s-status">Key 只存在本地，请求经本机代理转发。</div>
+    </div>
+    <div class="inputrow">
+      <button id="toggleSettings">LLM 设置</button>
+      <span class="hint" id="modeLabel" style="align-self:center">当前：本地规则</span>
+    </div>
   </div>
 </div>
 
@@ -96,60 +111,58 @@
 </div>
 
 <script>
+"use strict";
 
-/* ============ 持久化（刷新不丢） ============ */
-function saveState() {
-  try { localStorage.setItem("ciel_state", JSON.stringify(S)); } catch (e) {}
+/* ---------- 工具 ---------- */
+const $ = id => document.getElementById(id);
+const EMO = "../overlay/main/assets/character/emoji/";
+const DAY = 86400;
+const now = () => Math.floor(Date.now() / 1000);
+const todayKey = () => new Date().toISOString().slice(0, 10);
+const clamp = v => Math.max(0, Math.min(100, Math.round(v)));
+
+window.onerror = function (msg, src, line, col) {
+  const el = $("err");
+  if (el) { el.style.display = "block"; el.textContent = "脚本错误：" + msg + " @" + line + ":" + col; }
+};
+
+/* ---------- 状态 ---------- */
+function fresh() {
+  return { aff:30, mood:50, ener:85, trust:10, pat:70, taps:0, chats:0, trustGain:0, affCarry:0,
+           day:todayKey(), lastInteract:now(), firstSeen:now(), memories:[], emo:"neutral" };
 }
+let S = fresh();
+
+function saveState() { try { localStorage.setItem("ciel_state", JSON.stringify(S)); } catch (e) {} }
 function loadState() {
   try {
     const raw = localStorage.getItem("ciel_state");
     if (!raw) return null;
-    const obj = JSON.parse(raw);
-    return Object.assign(fresh(), obj);
+    return Object.assign(fresh(), JSON.parse(raw));
   } catch (e) { return null; }
 }
 
-/* ============ 状态（与固件 PetStateStore 同构） ============ */
-const EMO = "../overlay/main/assets/character/emoji/";
-const DAY = 86400;
-let S;
-
-function fresh() {
-  return { aff:30, mood:50, ener:85, trust:10, pat:70,
-           taps:0, chats:0, trustGain:0, affCarry:0,
-           day: todayKey(), lastInteract: now(), memories:[], emo:"neutral",
-           greetPlayed:false };
-}
-function now(){ return Math.floor(Date.now()/1000); }
-function todayKey(){ return new Date().toISOString().slice(0,10); }
-function clamp(v){ return Math.max(0, Math.min(100, Math.round(v))); }
-
-function stage(){
-  if (S.aff < 20) return "陌生";
-  if (S.aff < 50) return "眼熟";
-  if (S.aff < 75) return "熟络";
-  return "自己人";
-}
-function register(){
+/* ---------- 关系推导（与固件一致） ---------- */
+function stage() { if (S.aff < 20) return "陌生"; if (S.aff < 50) return "眼熟"; if (S.aff < 75) return "熟络"; return "自己人"; }
+function register() {
   if (S.aff >= 50 && S.trust < 40) return "傲娇";
   if (S.aff >= 75 && S.trust >= 60) return "自己人";
   if (S.trust < 20) return "疏远";
   return "普通";
 }
-function address(){
+function address() {
   if (S.aff < 20) return "庶民/你，不叫名字";
   if (S.aff < 50) return "你，偶尔叫名字";
-  if (S.aff < 75) return S.trust < 40 ? "笨蛋，语气松一点" : "笨蛋";
+  if (S.aff < 75) return "笨蛋，语气松一点";
   return S.trust < 40 ? "名字，但别太熟" : "名字，主动关心";
 }
-function lengthHint(){ return (S.mood < 30 || S.ener < 30) ? "一两句，别多说" : "一到两句，最多四句"; }
-function initiative(){
+function lengthHint() { return (S.mood < 30 || S.ener < 30) ? "一两句，别多说" : "一到两句，最多四句"; }
+function initiative() {
   if (S.aff < 20) return "不主动";
   if (S.aff < 50) return "偶尔挑话题";
   return S.trust < 40 ? "会主动，但话要硬" : "可以主动问他";
 }
-function tone(){
+function tone() {
   if (S.ener < 30) return "很困，短而含糊";
   if (S.pat < 40) return "没耐心";
   if (S.aff >= 50 && S.trust < 40) return "傲娇：嫌弃但会照顾";
@@ -158,9 +171,18 @@ function tone(){
   if (S.mood >= 40) return "冷淡";
   return "更短更冷";
 }
+function relationJson() {
+  return JSON.stringify({
+    affinity:S.aff, mood:S.mood, energy:S.ener, trust:S.trust, patience:S.pat,
+    days:Math.max(1, Math.floor((now() - S.firstSeen) / DAY) + 1),
+    stage:stage(), register:register(),
+    address:address(), length:lengthHint(), initiative:initiative(), tone:tone(),
+    memories:S.memories.length, consolidate:S.memories.length >= 12, nudge:""
+  });
+}
 
-/* ============ 衰减（惰性结算，同固件） ============ */
-function tick(seconds){
+/* ---------- 衰减（惰性） ---------- */
+function tick(seconds) {
   if (seconds < 60) return;
   const hours = seconds / 3600;
   S.affCarry += seconds;
@@ -170,27 +192,46 @@ function tick(seconds){
   if (h >= 23 || h < 7) S.ener = Math.min(100, S.ener + Math.floor(seconds / 600));
   else S.ener = Math.max(20, S.ener - Math.floor(seconds / 1800));
   S.pat = Math.min(100, S.pat + Math.floor(seconds / 3600));
-  const dk = todayKey();
-  if (dk !== S.day) { S.day = dk; S.taps = 0; S.chats = 0; S.trustGain = 0; }
-  S.aff=clamp(S.aff); S.mood=clamp(S.mood); S.ener=clamp(S.ener); S.pat=clamp(S.pat);
+  if (todayKey() !== S.day) { S.day = todayKey(); S.taps = 0; S.chats = 0; S.trustGain = 0; }
 }
 
-/* ============ 互动 ============ */
-function petHead(){
-  tick(now() - S.lastInteract); S.lastInteract = now();
+/* ---------- 记忆 ---------- */
+function remember(text) {
+  const t = String(text || "").slice(0, 60);
+  if (!t || S.memories.indexOf(t) >= 0) return;
+  S.memories.push(t);
+  if (S.memories.length > 20) S.memories.shift();
+  if (S.trustGain < 6) { S.trust = Math.min(100, S.trust + 3); S.trustGain += 3; }
+}
+function recall(kw) {
+  if (!kw) return S.memories.slice(-5);
+  return S.memories.filter(m => m.indexOf(kw) >= 0).slice(-5);
+}
+
+/* ---------- 互动 ---------- */
+function petHead() {
+  tick(now() - S.lastInteract);
+  S.lastInteract = now();
   const gain = S.taps < 5 ? 1 : 0;
   S.aff = Math.min(100, S.aff + gain);
   S.mood = Math.min(100, S.mood + 5);
-  S.pat  = Math.min(100, S.pat + 10);
+  S.pat = Math.min(100, S.pat + 10);
   S.ener = Math.max(0, S.ener - 1);
   S.taps++;
-  setEmo("happy");
-  sayLine(tapLine());
+  // 高冷人设：被摸头是“被冒犯”，只会冷淡、恼火、别扭，不会笑
+  const n = S.taps;
+  let tapFaces;
+  if (n <= 2) tapFaces = ["cool", "embarrassed", "angry"];
+  else if (n <= 5) tapFaces = ["angry", "cool"];
+  else tapFaces = ["angry", "cool"];
+  setEmo(tapFaces[Math.floor(Math.random() * tapFaces.length)]);
+  tapReply();
   render();
 }
-function noteChat(){
-  tick(now() - S.lastInteract); S.lastInteract = now();
-  S.chats = Math.min(3, S.chats + 1);
+function noteChat() {
+  tick(now() - S.lastInteract);
+  S.lastInteract = now();
+  S.chats++;
   if (S.chats <= 3) {
     S.aff = Math.min(100, S.aff + 1);
     S.mood = Math.min(100, S.mood + 2);
@@ -198,155 +239,53 @@ function noteChat(){
     if (S.trustGain < 6) { S.trust = Math.min(100, S.trust + 1); S.trustGain += 1; }
   }
 }
-function remember(text){
-  text = text.slice(0, 60);
-  if (S.memories.some(m => m === text)) return;
-  S.memories.push(text);
-  if (S.memories.length > 20) S.memories.shift();
-  if (S.trustGain < 6) { S.trust = Math.min(100, S.trust + 3); S.trustGain += 3; }
-}
-function recall(kw){
-  const hit = S.memories.filter(m => !kw || m.includes(kw));
-  return hit.slice(-5);
-}
 
-/* ============ 本地“大脑” v2：修 bug + 防重复 + 问句识别 ============ */
-let lastReply = "";
-let lastTapLine = "";
-
-function pick(arr) {
-  const pool = arr.filter(x => x !== lastReply);
-  const x = (pool.length ? pool : arr)[Math.floor(Math.random() * (pool.length ? pool.length : arr.length))];
-  lastReply = x;
-  return x;
-}
-
-const QUESTIONS = /[?？]|吗|呢|什么|怎么|为什么|多少|哪/;
-const BAD_NAME = /^(什么|啥|谁|哪|几|什么名字|啥名)$/;
-
-function reply(text) {
-  const t = text.trim().replace(/\s+/g, " ");
-
-  /* ---- 先判「问」：必须在自我介绍之前 ---- */
-  // 问记不记得 / 我叫什么
-  if (/(我叫什么|我叫啥|我叫谁|记得我|还记得我|知道我叫)/.test(t)) {
-    const hits = recall("叫");
-    if (hits.length) {
-      const name = hits[hits.length - 1].replace(/^他叫/, "").replace(/，.*$/, "");
-      sayLine(`${name}。……你以为我会忘？`);
-    } else {
-      sayLine("没印象。……你也没认真告诉过我吧。");
-    }
-    return;
-  }
-
-  /* ---- 自我介绍：只认“我叫/我是 + 非疑问词” ---- */
-  const m = t.match(/(?:我叫|我是)\s*([\u4e00-\u9fa5A-Za-z]{1,8})/);
-  if (m) {
-    const name = m[1].replace(/[啊呀吧呢的]$/, "");
-    if (!BAD_NAME.test(name) && !QUESTIONS.test(name) && name.length >= 2) {
-      remember(`他叫${name}`);
-      sayLine(pick([`${name}。……知道了。`, `${name}是吧。记下了。`, `嗯，${name}。`]));
-      return;
-    }
-  }
-
-  /* ---- 喜好 ---- */
-  const like = t.match(/我喜欢(.{1,10})/);
-  if (like) {
-    const thing = like[1].replace(/[。！？,，]$/, "");
-    remember(`他喜欢${thing}`);
-    sayLine(pick([`喜欢${thing}？……记下了。`, `${thing}。品味还行。`]));
-    return;
-  }
-
-  /* ---- 固定意图 ---- */
-  if (/你是谁|你叫什么|你名字/.test(t)) { sayLine(pick(["夏尔·凡多姆海威。记好。", "凡多姆海威的当家。名字只报一次。"])); return; }
-  if (/喜欢你|爱你|做我|嫁给我/.test(t)) { sayLine("无聊透顶。"); return; }
-
-  if (/可爱|好看|帅|厉害|优秀/.test(t)) {
-    sayLine(pick([
-      "可爱？这种词用在我身上，你是第一个。",
-      "……莫名其妙。少说这种话。",
-      "我是当家，不是给人夸的摆设。"
-    ]));
-    return;
-  }
-
-  if (/累|加班|熬夜|困死/.test(t)) {
-    sayLine(pick([
-      "谁让你把自己弄成这样。坐下。",
-      "这个点还在耗着，活该。……去睡。",
-      "把手里的事放下。现在。"
-    ]));
-    return;
-  }
-
-  if (/啵酱/.test(t)) {
-    sayLine(S.aff > 50 ? "不许这么叫。……随你。" : "不许这么叫。");
-    return;
-  }
-
-  if (/蛋糕|布丁|甜|巧克力|红茶/.test(t)) {
-    sayLine(pick(["……布丁还有吗。随便问问。", "红茶的话，倒一杯。", "谁跟你说我喜欢甜的。"]));
-    return;
-  }
-
-  if (/辣|芥末|山葵/.test(t)) { sayLine(pick(["别拿那个过来。放远点。", "……我拒绝。"])); return; }
-  if (/猫/.test(t)) { sayLine("不行。……阿嚏。"); return; }
-  if (/棋|chess/i.test(t)) { sayLine(pick(["棋盘摆好了。你执白。", "你会走几步？"])); return; }
-
-  if (/谢谢|多谢/.test(t)) { sayLine(pick(["……用不着。", "记着就行。"])); return; }
-  if (/晚安|再见|拜拜/.test(t)) { sayLine(pick(["……别死在外面。", "灯自己关。"])); return; }
-
-  if (/笨蛋|蠢|傻|废/.test(t)) {
-    sayLine(S.aff > 50 ? "……你也就敢这么跟我说话。" : "庶民就是庶民。");
-    return;
-  }
-
-  /* ---- 问句兜底：别用陈述兜底 ---- */
-  if (QUESTIONS.test(t)) {
-    sayLine(pick([
-      "问这么多做什么。",
-      "自己想。",
-      "……这也要我说？",
-      "你先说你的判断。"
-    ]));
-    return;
-  }
-
-  /* ---- 陈述兜底：按阶段，且不重复 ---- */
-  const pools = {
-    "陌生": ["……说完了？", "然后呢。", "这种事也来烦我。", "嗯。"],
-    "眼熟": ["……说下去。", "你倒是会挑话说。", "我听着。"],
-    "熟络": ["笨蛋。", "……嗯。", "这局有点意思。"],
-    "自己人": ["知道了。", "……我在听。", "别说得太肉麻。"]
-  };
-  sayLine(pick(pools[stage()]));
-}
-
-/* 摸头台词：按次数分档 + 防重复 */
-function tapLine() {
-  const n = S.taps;
-  let pool;
-  if (n <= 2) pool = ["……别乱摸。", "手拿开。", "你当我是猫？"];
-  else if (n <= 5) pool = ["……够了。", "再摸我要叫人了。", "有完没完。"];
-  else pool = ["摸够了没有。", "……手。", "再摸就咬你。"];
-  const cand = pool.filter(x => x !== lastTapLine);
-  const line = (cand.length ? cand : pool)[Math.floor(Math.random() * (cand.length ? cand.length : pool.length))];
-  lastTapLine = line;
-  return line;
-}
-
-/* ============ 渲染 ============ */
-const $ = id => document.getElementById(id);
-function setEmo(name){
+/* ---------- 表情 / 说话 ---------- */
+function setEmo(name) {
+  const el = $("char");
+  if (!el) return;
+  el.onerror = function () { el.onerror = null; el.src = EMO + "neutral.png"; };
+  el.src = EMO + name + ".png";
   S.emo = name;
-  $("char").src = EMO + name + ".png";
-  $("char").onerror = () => { $("char").src = EMO + "neutral.png"; };
 }
-function sayLine(text){ $("line").textContent = text; }
-function idleEmo(){
+function sayLine(text) { $("line").textContent = text; }
+
+/* 等待回复时的“思考中”表情 */
+function startThinking() {
+  setEmo("thinking");   // 只用一个思考表情，不闪
+}
+function stopThinking() { /* 现在是单帧表情，无需清理 */ }
+
+/* 按回复内容挑表情 */
+function pickEmotion(reply, userText) {
+  const t = String(reply || "");
+  const u = String(userText || "");
+  // 先看用户在干什么
+  if (/可爱|好看|帅|喜欢你|爱你/.test(u)) return "shy";
+  if (/笨蛋|蠢|傻|烦人/.test(u)) return "angry";
+  if (/谢谢|多谢/.test(u)) return "relaxed";
+  if (/晚安|再见|拜拜/.test(u)) return "sad";
+  if (/累|加班|困死|熬夜/.test(u)) return "cool";
+  if (/[?？]|吗|为什么|怎么/.test(u)) return "thinking";
+  if (/啵酱/.test(u)) return "embarrassed";
+  if (/蛋糕|布丁|甜/.test(u)) return "delicious";
+  if (/猫/.test(u)) return "silly";
+  // 再看他的回复
+  
+  if (/别乱摸|手拿开|够了|有完没完|摸够|咬你|退下/.test(t)) return "angry";
+  if (/无聊透顶|愚蠢|庶民|哼。/.test(t)) return "cool";
+  if (/笑|有趣|这局|有点意思/.test(t)) return "cool";   // 高冷：最多冷笑，不咧嘴
+  if (/累了|去睡|困|这么晚/.test(t)) return "sleepy";
+  if (/才知道|记好|当家/.test(t)) return "confident";
+  if (/……$|^……$/.test(t)) return "thinking";
+  if (/喜欢你|想你/.test(t)) return "embarrassed";
+  if (/别死在外面|我在听/.test(t)) return "loving";
+  if (S.mood >= 75) return "relaxed";
+  if (S.mood < 30) return "sad";
+  if (S.aff >= 75) return "loving";
+  return "neutral";
+}
+function idleEmo() {
   const days = Math.floor((now() - S.lastInteract) / DAY);
   if (days >= 3) return "bored";
   if (S.ener < 30) return "sleepy";
@@ -355,7 +294,9 @@ function idleEmo(){
   if (S.aff >= 75 && S.mood >= 60) return "loving";
   return "neutral";
 }
-function render(){
+
+/* ---------- 渲染 ---------- */
+function render() {
   tick(now() - S.lastInteract);
   $("p-aff").textContent = S.aff; $("b-aff").style.width = S.aff + "%";
   $("p-trust").textContent = S.trust; $("b-trust").style.width = S.trust + "%";
@@ -363,7 +304,7 @@ function render(){
   $("p-ener").textContent = S.ener; $("b-ener").style.width = S.ener + "%";
   $("p-pat").textContent = S.pat; $("b-pat").style.width = S.pat + "%";
   $("p-stage").textContent = stage();
-  $("p-days").textContent = Math.max(1, Math.floor((now() - S.firstSeen)/DAY) + 1) + " 天";
+  $("p-days").textContent = Math.max(1, Math.floor((now() - S.firstSeen) / DAY) + 1) + " 天";
   $("d-reg").textContent = register();
   $("d-addr").textContent = address();
   $("d-len").textContent = lengthHint();
@@ -373,50 +314,302 @@ function render(){
   $("d-chats").textContent = S.chats;
   $("d-trustgain").textContent = S.trustGain;
   $("d-memcount").textContent = S.memories.length;
+  $("d-mem").innerHTML = S.memories.length ? S.memories.map((m, i) => (i + 1) + ") " + m).join("<br>") : "（空）";
   saveState();
-  $("d-mem").innerHTML = S.memories.length
-    ? S.memories.map((m,i)=>`<div>${i+1}) ${m}</div>`).join("")
-    : "（空）";
 }
 
-/* ============ 事件 ============ */
+/* ---------- LLM ---------- */
+const LLM = {
+  enabled: localStorage.getItem("ciel_llm_on") === "1",
+  proxy: localStorage.getItem("ciel_proxy") || "http://127.0.0.1:8765",
+  key: localStorage.getItem("ciel_key") || "",
+  model: localStorage.getItem("ciel_model") || "deepseek-chat",
+  persona: "",
+  history: []
+};
+
+function setStatus(text, isErr) {
+  const el = $("s-status");
+  if (!el) return;
+  el.textContent = text;
+  el.style.color = isErr ? "#e07a7a" : "#7bd88f";
+}
+function updateModeLabel() {
+  const el = $("modeLabel");
+  if (el) el.textContent = "当前：" + (LLM.enabled ? "LLM（" + LLM.model + "）" : "本地规则");
+}
+
+async function loadPersona() {
+  if (LLM.persona) return;
+  try {
+    const r = await fetch(LLM.proxy + "/persona", { cache:"no-store" });
+    LLM.persona = await r.text();
+  } catch (e) {
+    LLM.persona = "你是夏尔·凡多姆海威，高傲冷淡的十三岁伯爵。回答 1-3 句，不用 emoji。";
+  }
+}
+
+function buildSystem() {
+  const mem = S.memories.length ? S.memories.map((m, i) => (i + 1) + ". " + m).join("\n") : "（还没有记忆卡）";
+  return LLM.persona +
+    "\n\n【当前关系状态（每轮刷新，不要念数字，用它决定称呼和语气）】\n" + relationJson() +
+    "\n\n【记忆卡（关于这个人的事实，可以直接用；没查到的不要编）】\n" + mem +
+    "\n\n【本轮要求】" +
+    "1) 被问到事实类问题（我叫什么、我喜欢什么、我做什么工作）就直接答，不必加总结性的态度句。\n" +
+    "2) 回答长度随情境变化：有时一个字，有时一句，有时三四句；" +
+    "**禁止每次都「一句事实 + 一句态度」的双句结构**。\n" +
+    "3) 不要每轮都追问对方；说完就停。";
+}
+
+const TOOLS = [
+  { type:"function", function:{ name:"get_relation", description:"读取当前关系状态与四个照做要素。", parameters:{ type:"object", properties:{} } } },
+  { type:"function", function:{ name:"remember_memory", description:"把对方刚说的关于他自己的事默默记下。", parameters:{ type:"object", properties:{ text:{ type:"string" } }, required:["text"] } } },
+  { type:"function", function:{ name:"recall_memory", description:"翻记忆卡。", parameters:{ type:"object", properties:{ query:{ type:"string" } } } } },
+  { type:"function", function:{ name:"forget_memory", description:"忘掉某张记忆卡。", parameters:{ type:"object", properties:{ query:{ type:"string" } } } } },
+  { type:"function", function:{ name:"set_emotion", description:"切换屏幕表情。可用：neutral happy laughing funny sad crying angry surprised thinking cool relaxed sleepy loving bored.", parameters:{ type:"object", properties:{ emotion:{ type:"string" } }, required:["emotion"] } } }
+];
+
+function runTool(name, args) {
+  if (name === "get_relation") return relationJson();
+  if (name === "remember_memory") { remember(args.text); render(); return "记住了（共 " + S.memories.length + " 张）"; }
+  if (name === "recall_memory") {
+    const q = String(args.query || "");
+    let key = q;
+    if (/名字|叫什么|谁|称呼/.test(q)) key = "叫";
+    else if (/喜欢|爱好/.test(q)) key = "喜欢";
+    else if (/工作|职业|做什么|上班/.test(q)) key = "做";
+    const hits = recall(key);
+    if (hits.length) return hits.join("\n");
+    return S.memories.length ? S.memories.slice(-3).join("\n") : "（记忆是空的）";
+  }
+  if (name === "forget_memory") {
+    const q = String(args.query || "");
+    const before = S.memories.length;
+    S.memories = S.memories.filter(m => m.indexOf(q) < 0);
+    render();
+    return before === S.memories.length ? "本来就没记着" : "忘了";
+  }
+  if (name === "set_emotion") {
+    const ok = ["neutral","happy","laughing","funny","sad","crying","angry","surprised","thinking","cool","relaxed","sleepy","loving","bored"];
+    if (ok.indexOf(args.emotion) >= 0) { setEmo(args.emotion); return "已切换"; }
+    return "没有这个表情";
+  }
+  return "未知工具";
+}
+
+async function callModel(messages) {
+  const r = await fetch(LLM.proxy + "/v1/chat/completions", {
+    method:"POST",
+    headers:{ "Content-Type":"application/json", "Authorization":"Bearer " + LLM.key },
+    body: JSON.stringify({ model:LLM.model, messages:messages, tools:TOOLS, tool_choice:"auto", temperature:0.85 })
+  });
+  if (!r.ok) throw new Error("HTTP " + r.status + " " + (await r.text()).slice(0, 100));
+  return r.json();
+}
+
+async function replyLLM(text) {
+  await loadPersona();
+  const messages = [{ role:"system", content:buildSystem() }]
+    .concat(LLM.history.slice(-16))
+    .concat([{ role:"user", content:text }]);
+  let final = "";
+  for (let round = 0; round < 5; round++) {
+    const data = await callModel(messages);
+    const msg = data.choices && data.choices[0] && data.choices[0].message;
+    if (!msg) break;
+    messages.push(msg);
+    if (msg.tool_calls && msg.tool_calls.length) {
+      for (let i = 0; i < msg.tool_calls.length; i++) {
+        const tc = msg.tool_calls[i];
+        let args = {};
+        try { args = JSON.parse(tc.function.arguments || "{}"); } catch (e) {}
+        messages.push({ role:"tool", tool_call_id:tc.id, content:String(runTool(tc.function.name, args)) });
+      }
+      continue;
+    }
+    final = String(msg.content || "").trim();
+    break;
+  }
+  if (!final) final = "……哼。";
+  LLM.history.push({ role:"user", content:text });
+  LLM.history.push({ role:"assistant", content:final });
+  if (LLM.history.length > 40) LLM.history = LLM.history.slice(-40);
+  sayLine(final);
+}
+
+/* ---------- 摸头台词 ---------- */
+let lastTapLine = "";
+let tapBusy = false;
+let lastTapLLM = 0;
+
+function tapLineRule() {
+  const n = S.taps;
+  let pool;
+  if (n <= 2) pool = ["……别乱摸。","手拿开。","你当我是猫？","谁准你碰的。","……嗯。","只有这一次。"];
+  else if (n <= 5) pool = ["……够了。","再摸我要叫人了。","有完没完。","摸上瘾了？","把手放下去。","……随便你。"];
+  else pool = ["摸够了没有。","……手。","再摸就咬你。","你是不是闲得慌。","最后一次。","……哼。"];
+  const cand = pool.filter(x => x !== lastTapLine);
+  const arr = cand.length ? cand : pool;
+  const line = arr[Math.floor(Math.random() * arr.length)];
+  lastTapLine = line;
+  return line;
+}
+
+async function tapReply() {
+  if (!LLM.enabled) { sayLine(tapLineRule()); return; }
+  if (tapBusy || Date.now() - lastTapLLM < 1200) return;
+  tapBusy = true;
+  lastTapLLM = Date.now();
+  try {
+    await loadPersona();
+    const sys = buildSystem() + "\n\n【情境】他正伸手摸你的头。只用一句话回应（15 字以内），带嫌弃但不真赶他走；不要提问。";
+    const data = await callModel([
+      { role:"system", content:sys },
+      { role:"user", content:"（他伸手摸了摸你的头）" }
+    ]);
+    const msg = data.choices && data.choices[0] && data.choices[0].message;
+    let t = msg ? String(msg.content || "").trim() : "";
+    t = t.replace(/^["「]/, "").replace(/["」]$/, "");
+    sayLine(t || tapLineRule());
+  } catch (e) {
+    sayLine(tapLineRule());
+  } finally {
+    tapBusy = false;
+  }
+}
+
+/* ---------- 规则大脑（离线） ---------- */
+let lastReply = "";
+function pickRule(arr) {
+  const pool = arr.filter(x => x !== lastReply);
+  const a = pool.length ? pool : arr;
+  const x = a[Math.floor(Math.random() * a.length)];
+  lastReply = x;
+  return x;
+}
+function replyRule(text) {
+  const t = String(text || "").trim();
+  if (/(我叫什么|我叫啥|我叫谁|记得我|还记得我|知道我叫)/.test(t)) {
+    const hits = recall("叫");
+    sayLine(hits.length ? hits[hits.length - 1].replace(/^他叫/, "").replace(/，.*$/, "") + "。……你以为我会忘？" : "没印象。");
+    return;
+  }
+  const m = t.match(/(?:我叫|我是)\s*([\u4e00-\u9fa5A-Za-z]{2,8})/);
+  if (m && !/^(什么|啥|谁|哪)$/.test(m[1]) && !/[?？]/.test(m[1])) {
+    const name = m[1].replace(/[啊呀吧呢的]$/, "");
+    remember("他叫" + name);
+    sayLine(pickRule(["……" + name + "。知道了。", name + "是吧。记下了。"]));
+    return;
+  }
+  if (/可爱|好看|帅/.test(t)) { sayLine(pickRule(["可爱？这种词用在我身上，你是第一个。","……莫名其妙。少说这种话。"])); return; }
+  if (/喜欢你|爱你/.test(t)) { sayLine("无聊透顶。"); return; }
+  if (/累|加班|困/.test(t)) { sayLine(pickRule(["谁让你把自己弄成这样。坐下。","这个点还在耗着，活该。"])); return; }
+  if (/[?？]|吗|呢/.test(t)) { sayLine(pickRule(["问这么多做什么。","自己想。"])); return; }
+  const pools = {
+    "陌生":["……说完了？","然后呢。","这种事也来烦我。"],
+    "眼熟":["……说下去。","你倒是会挑话说。"],
+    "熟络":["笨蛋。","……嗯。"],
+    "自己人":["知道了。","……我在听。"]
+  };
+  sayLine(pickRule(pools[stage()]));
+}
+
+/* ---------- 统一入口 ---------- */
+async function respond(text) {
+  if (LLM.enabled) {
+    try { await replyLLM(text); return; }
+    catch (e) { setStatus("LLM 调用失败，已退回规则：" + e.message, true); }
+  }
+  replyRule(text);
+}
+
+/* ---------- 事件 ---------- */
 let pressTimer = null, longPressed = false;
-const device = $("device");
-device.addEventListener("mousedown", () => {
+$("device").addEventListener("mousedown", function () {
   longPressed = false;
-  pressTimer = setTimeout(() => { longPressed = true; $("panel").classList.add("show"); }, 600);
+  pressTimer = setTimeout(function () { longPressed = true; $("panel").classList.add("show"); }, 600);
 });
-device.addEventListener("mouseup", () => {
+$("device").addEventListener("mouseup", function () {
   clearTimeout(pressTimer);
   if (!longPressed) petHead();
 });
-device.addEventListener("mouseleave", () => clearTimeout(pressTimer));
-$("panel").addEventListener("click", e => { e.stopPropagation(); $("panel").classList.remove("show"); });
+$("device").addEventListener("mouseleave", function () { clearTimeout(pressTimer); });
+$("panel").addEventListener("click", function (e) { e.stopPropagation(); $("panel").classList.remove("show"); });
 
-$("tap").onclick = petHead;
-$("panelBtn").onclick = () => $("panel").classList.toggle("show");
-$("send").onclick = send;
-$("say").addEventListener("keydown", e => { if (e.key === "Enter") send(); });
-function send(){
+$("tap").onclick = function () { petHead(); };
+$("panelBtn").onclick = function () { $("panel").classList.toggle("show"); };
+$("send").onclick = function () { send(); };
+$("say").addEventListener("keydown", function (e) { if (e.key === "Enter") send(); });
+$("hour").onclick = function () { S.lastInteract -= 3600; render(); setEmo(idleEmo()); };
+$("day").onclick = function () { S.lastInteract -= DAY; render(); setEmo(idleEmo()); };
+$("reset").onclick = function () {
+  try { localStorage.removeItem("ciel_state"); } catch (e) {}
+  S = fresh();
+  setEmo("neutral");
+  sayLine("……你倒是先开口了。坐吧。");
+  render();
+};
+$("toggleSettings").onclick = function () { $("settings").classList.toggle("show"); };
+$("s-save").onclick = function () {
+  LLM.proxy = $("s-proxy").value.trim() || "http://127.0.0.1:8765";
+  LLM.key = $("s-key").value.trim();
+  LLM.model = $("s-model").value.trim() || "deepseek-chat";
+  LLM.enabled = true;
+  try {
+    localStorage.setItem("ciel_proxy", LLM.proxy);
+    localStorage.setItem("ciel_key", LLM.key);
+    localStorage.setItem("ciel_model", LLM.model);
+    localStorage.setItem("ciel_llm_on", "1");
+  } catch (e) {}
+  setStatus("已启用：" + LLM.model, false);
+  updateModeLabel();
+  loadPersona();
+};
+$("s-test").onclick = function () { testProxy(); };
+
+async function testProxy() {
+  try {
+    const r = await fetch(LLM.proxy + "/health", { cache:"no-store" });
+    const j = await r.json();
+    setStatus("代理正常，上游：" + j.base, false);
+  } catch (e) {
+    setStatus("代理连不上，先运行 desktop/llm_proxy.py", true);
+  }
+}
+
+async function send() {
   const v = $("say").value.trim();
   if (!v) return;
   $("say").value = "";
   noteChat();
-  reply(v);
+  const prev = $("line").textContent;
+  sayLine("……");
+  startThinking();
+  try {
+    await respond(v);
+  } finally {
+    stopThinking();
+  }
+  if ($("line").textContent === "……") sayLine(prev);
+  setEmo(pickEmotion($("line").textContent, v));
   render();
 }
-$("hour").onclick = () => { S.lastInteract -= 3600; render(); setEmo(idleEmo()); };
-$("day").onclick  = () => { S.lastInteract -= DAY;  render(); setEmo(idleEmo()); };
-$("reset").onclick = () => { try { localStorage.removeItem("ciel_state"); } catch (e) {}
-  S = fresh(); S.firstSeen = now(); setEmo("neutral"); sayLine("……你倒是先开口了。坐吧。"); render(); };
 
-/* ============ 启动 ============ */
-S = loadState() || fresh();
-S.firstSeen = S.firstSeen || now();
-setEmo("neutral");
-render();
-setInterval(() => { render(); if (!document.hidden) setEmo(idleEmo()); }, 15000);
+/* ---------- 启动 ---------- */
+(function init() {
+  const loaded = loadState();
+  S = loaded || fresh();
+  S.firstSeen = S.firstSeen || now();
+  $("s-proxy").value = LLM.proxy;
+  $("s-key").value = LLM.key;
+  $("s-model").value = LLM.model;
+  setEmo("neutral");
+  sayLine("……你倒是先开口了。坐吧。");
+  render();
+  updateModeLabel();
+  if (LLM.enabled) loadPersona();
+  setInterval(function () { render(); if (!document.hidden) setEmo(idleEmo()); }, 15000);
+})();
 </script>
 </body>
 </html>
-
